@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 vault/.obsidian/workspace*.json
 vault/privado/
+shared/*
+!shared/.gitkeep
