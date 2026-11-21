@@ -25,7 +25,7 @@ def build_server(root):
             raise ToolError("la ruta está bloqueada")
         return path
 
-    @server.tool(description="Lista el contenido de una carpeta. Usa '.' para la carpeta raíz.")
+        @server.tool(description="Lista el contenido de una carpeta. La raíz del servidor es la carpeta compartida 'shared' y las rutas son relativas a ella. Usa '.' para la raíz.")
     def list_directory(path: str = ".") -> str:
         target = resolve(path)
         if not target.is_dir():
@@ -38,7 +38,7 @@ def build_server(root):
         ]
         return "\n".join(lines) or "(carpeta vacía)"
 
-    @server.tool(description="Lee un archivo de texto. Devuelve como máximo max_chars caracteres.")
+    @server.tool(description="Lee un archivo de texto de la carpeta compartida (ruta relativa a ella). Devuelve como máximo max_chars caracteres.")
     def read_text_file(path: str, max_chars: int = 8000) -> str:
         target = resolve(path)
         if not target.is_file():
