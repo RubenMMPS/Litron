@@ -12,6 +12,13 @@ NAME_PATTERN = re.compile(r"[^a-zA-Z0-9_-]")
 DROPPED_KEYS = {"title", "additionalProperties"}
 
 
+def describe(error):
+    children = getattr(error, "exceptions", None)
+    if children:
+        return "; ".join(describe(child) for child in children)
+    return str(error) or type(error).__name__
+
+
 def clean_schema(node):
     if isinstance(node, list):
         return [clean_schema(item) for item in node]
@@ -57,7 +64,7 @@ class McpManager:
             except BaseException as error:
                 if isinstance(error, asyncio.CancelledError):
                     raise
-                self.status[name] = f"error: {error or type(error).__name__}"
+                self.status[name] = f"error: {describe(error)}"
                 task.cancel()
 
     async def serve(self, config, ready):
@@ -80,7 +87,7 @@ class McpManager:
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            self.status[name] = f"error: {error}"
+            self.status[name] = f"error: {describe(error)}"
             if not ready.done():
                 ready.set_exception(error)
 

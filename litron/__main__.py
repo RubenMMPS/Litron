@@ -28,6 +28,9 @@ def main():
     for server, status in agent.mcp.status.items():
         print(f"  MCP {server}: {status}")
 
+        if status.startswith("error"):
+            print("  Revisa las líneas anteriores: el servidor escribe ahí su error al fallar.")
+
     try:
         while True:
             try:

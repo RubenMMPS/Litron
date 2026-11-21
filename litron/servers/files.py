@@ -25,7 +25,7 @@ def build_server(root):
             raise ToolError("la ruta está bloqueada")
         return path
 
-        @server.tool(description="Lista el contenido de una carpeta. La raíz del servidor es la carpeta compartida 'shared' y las rutas son relativas a ella. Usa '.' para la raíz.")
+    @server.tool(description="Lista el contenido de una carpeta. La raíz del servidor es la carpeta compartida 'shared' y las rutas son relativas a ella. Usa '.' para la raíz.")
     def list_directory(path: str = ".") -> str:
         target = resolve(path)
         if not target.is_dir():
