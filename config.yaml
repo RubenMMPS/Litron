@@ -7,3 +7,9 @@ max_steps: 8
 vault_path: vault
 skills_path: skills
 index_note: index
+
+mcp_servers:
+  - name: files
+    command: python
+    args: ["-m", "litron.servers.files", "--root", "shared"]
+    allow: [list_directory, read_text_file]

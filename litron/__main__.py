@@ -15,7 +15,7 @@ def load_config():
 
 
 def show_tool(name, args):
-    detail = args.get("name") or args.get("query") or ""
+    detail = args.get("name") or args.get("query") or args.get("path") or ""
     print(f"  · {name} {detail}".rstrip())
 
 
@@ -23,41 +23,60 @@ def main():
     load_dotenv(BASE_DIR / ".env")
     agent = Agent(load_config(), BASE_DIR)
 
-    print(f"Litron listo con {agent.config['models'][0]['name']}. Comandos: /reset, /notas, /skills, /salir")
+    print(f"Litron listo con {agent.config['models'][0]['name']}. Comandos: /reset, /notas, /skills, /mcp, /salir")
 
-    while True:
-        try:
-            text = input("\nTú > ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
+    for server, status in agent.mcp.status.items():
+        print(f"  MCP {server}: {status}")
 
-        if not text:
-            continue
-
-        match text:
-            case "/salir":
+    try:
+        while True:
+            try:
+                text = input("\nTú > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
                 break
 
-            case "/reset":
-                agent.reset()
-                print("Conversación reiniciada.")
+            if not text:
+                continue
 
-            case "/notas":
-                print("\n".join(agent.vault.list_notes()) or "(sin notas)")
+            match text:
+                case "/salir":
+                    break
 
-            case "/skills":
-                for item in agent.skills.catalog():
-                    print(f"- {item['name']}: {item['description']}")
+                case "/reset":
+                    agent.reset()
+                    print("Conversación reiniciada.")
 
-            case _:
-                try:
-                    reply = agent.run(text, on_tool=show_tool)
-                    print("\nLitron > " + reply)
-                    if agent.last_model != agent.config["models"][0]["name"]:
-                        print(f"  (respondió {agent.last_model})")
-                except Exception as error:
-                    print(f"Error: {error}", file=sys.stderr)
+                case "/notas":
+                    print("\n".join(agent.vault.list_notes()) or "(sin notas)")
+
+                case "/skills":
+                    for item in agent.skills.catalog():
+                        print(f"- {item['name']}: {item['description']}")
+
+                case "/mcp":
+                    for server, status in agent.mcp.status.items():
+                        print(f"- {server}: {status}")
+
+                    for name in agent.mcp.routes:
+                        print(f"    {name}")
+
+                    if not agent.mcp.status:
+                        print("(sin servidores MCP configurados)")
+
+                case _:
+                    try:
+                        reply = agent.run(text, on_tool=show_tool)
+                        print("\nLitron > " + reply)
+
+                        if agent.last_model != agent.config["models"][0]["name"]:
+                            print(f"  (respondió {agent.last_model})")
+
+                    except Exception as error:
+                        print(f"Error: {error}", file=sys.stderr)
+
+    finally:
+        agent.close()
 
 
 if __name__ == "__main__":
