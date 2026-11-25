@@ -1,12 +1,12 @@
 # Litron
 
-Asistente personal propio, escrito en Python. Combina un modelo de lenguaje intercambiable (en la nube o en local), una memoria en markdown compatible con Obsidian y skills que se cargan solo cuando hacen falta. Sin base de datos.
+Asistente personal propio, escrito en Python. Combina un modelo de lenguaje intercambiable (en la nube o en local), una memoria en markdown compatible con Obsidian, skills que se cargan solo cuando hacen falta y herramientas externas mediante MCP. Sin base de datos.
 
 ## Cómo funciona
 
 1. Escribes un mensaje en la consola.
 2. Litron lo envía al modelo junto con la lista de herramientas, el catálogo de skills y el índice de la memoria.
-3. Si el modelo pide una herramienta (leer una nota, buscar, escribir, cargar una skill), Litron la ejecuta y le devuelve el resultado.
+3. Si el modelo pide una herramienta (leer una nota, buscar, escribir, cargar una skill o usar un servidor MCP), Litron la ejecuta y le devuelve el resultado.
 4. El ciclo se repite hasta que el modelo responde con texto o se alcanza `max_steps`.
 
 Si el modelo principal falla por saturación, límite de cuota o falta de conexión, Litron pasa automáticamente al siguiente de la lista.
@@ -20,40 +20,49 @@ Litron/
 ├── litron/
 │   ├── __main__.py
 │   ├── agent.py
+│   ├── mcp_client.py
 │   ├── memory.py
-│   └── skills.py
+│   ├── skills.py
+│   └── servers/
+│       └── files.py
 ├── skills/
 │   └── <nombre>/SKILL.md
+├── shared/
 └── vault/
     ├── index.md
     └── ...
 ```
 
-- `config.yaml`: modelos, número máximo de pasos y rutas.
+- `config.yaml`: modelos, servidores MCP, número máximo de pasos y rutas.
 - `.env`: claves de API. No se sube a Git.
 - `litron/agent.py`: bucle del agente, herramientas y respaldo entre modelos.
+- `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
 - `litron/memory.py`: lectura, escritura, búsqueda y enlaces de la bóveda.
 - `litron/skills.py`: catálogo y carga de skills.
+- `litron/servers/files.py`: servidor MCP propio, de solo lectura, para una carpeta.
+- `shared/`: la carpeta que el servidor de archivos deja leer al modelo.
 - `vault/`: la memoria. Se puede abrir como bóveda en Obsidian.
 - `skills/`: una carpeta por skill, cada una con su `SKILL.md`.
 
 ## Instalación (Windows, PowerShell)
 
+Requiere Python 3.12 o 3.13. Con versiones más recientes algunas dependencias pueden no tener paquetes precompilados en Windows.
+
 ```powershell
 cd ruta\a\Litron
-python -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Edita `.env` y añade las claves que vayas a usar. Después:
+Edita `.env` y añade las claves que vayas a usar. Después, desde la raíz del proyecto:
 
 ```powershell
 python -m litron
 ```
 
-Comandos dentro de Litron: `/notas`, `/skills`, `/reset` y `/salir`.
+Comandos dentro de Litron: `/notas`, `/skills`, `/mcp`, `/reset` y `/salir`.
 
 ## Configurar modelos
 
@@ -62,7 +71,8 @@ Comandos dentro de Litron: `/notas`, `/skills`, `/reset` y `/salir`.
 ```yaml
 models:
   - name: gemini/<modelo>
-  - name: openai/google/gemma-4-e4b
+  - name: groq/<modelo>
+  - name: openai/<identificador-en-lm-studio>
     api_base: http://localhost:1234/v1
 max_steps: 8
 vault_path: vault
@@ -77,24 +87,29 @@ Los errores que no se resuelven cambiando de modelo, como una clave inválida o 
 ### Gemini
 
 1. Crea una clave en Google AI Studio.
-2. Guárdala en `.env` como `GEMINI_API_KEY`.
+2. Guárdala en `.env` como `GEMINI_API_KEY`. Las claves de Gemini suelen empezar por `AIza`.
 3. Usa `name: gemini/<modelo>`. Comprueba en AI Studio qué modelos tienes disponibles, porque los nombres cambian y los más antiguos dejan de estar disponibles para cuentas nuevas.
+
+### Groq
+
+1. Crea una clave en la consola de Groq. Empiezan por `gsk_`.
+2. Guárdala en `.env` como `GROQ_API_KEY`.
+3. Usa `name: groq/<identificador>`. El identificador es el que muestra la consola de Groq, que puede incluir una barra (por ejemplo `groq/openai/<modelo>`). Elige un modelo que soporte uso de herramientas.
 
 ### Modelo local con LM Studio
 
 1. En LM Studio, abre la pestaña Developer, carga el modelo y activa el servidor local (puerto 1234 por defecto).
 2. Ajusta el contexto a unos 8192 y deja el offload a GPU al máximo.
 3. Copia el identificador del modelo, que puedes ver con `curl http://localhost:1234/v1/models`.
-4. En `config.yaml`, usa `name: openai/<identificador>` y `api_base: http://localhost:1234/v1`.
+4. En `config.yaml`, usa `name: openai/<identificador>` y `api_base: http://localhost:1234/v1`. Sin `api_base`, el prefijo `openai/` envía la petición a los servidores reales de OpenAI.
 5. En `.env`, añade `OPENAI_API_KEY=local`. El servidor local no la valida, pero LiteLLM la exige.
 
-Con 8 GB de VRAM, usa modelos de entre 7B y 8B cuantizados. Los modelos pequeños fallan más al encadenar herramientas, por lo que conviene que el principal sea uno remoto y el local quede como respaldo, o al revés si prefieres privacidad y coste cero.
+Con 8 GB de VRAM, usa modelos de entre 7B y 8B cuantizados. Los modelos pequeños fallan más al encadenar herramientas.
 
 ### Otros proveedores
 
 Con LiteLLM basta con cambiar `name` y la clave correspondiente en `.env`:
 
-- Groq: `groq/<modelo>` y `GROQ_API_KEY`.
 - OpenRouter: `openrouter/<modelo>` y `OPENROUTER_API_KEY`.
 - Ollama: `ollama/<modelo>` con `api_base: http://localhost:11434`.
 
@@ -107,6 +122,41 @@ La memoria son notas `.md` dentro de `vault/`. Litron puede listarlas, leerlas, 
 - Litron no puede leer ni escribir fuera de `vault/`.
 - La búsqueda separa la consulta en palabras y devuelve las notas que las contienen todas, ya sea en el nombre o en el contenido.
 - La conversación no se guarda entre sesiones: solo persiste lo que se escriba en las notas.
+
+## Seguimiento de proyectos personales
+
+La skill `seguimiento-proyecto` convierte la bóveda en un registro de proyectos. Cada proyecto es una nota `proyectos/<nombre>` con este formato:
+
+```
+---
+estado: en-curso
+prioridad: media
+stack: Vue 3, Pinia
+repo:
+actualizado: AAAA-MM-DD
+---
+# Nombre
+
+## Objetivo
+## Estado actual
+## Próximos pasos
+- [ ] ...
+## Registro
+- AAAA-MM-DD: ...
+```
+
+Estados: `idea`, `en-curso`, `pausado`, `terminado`. Prioridades: `alta`, `media`, `baja`.
+
+Ejemplos de uso:
+
+- `crea el proyecto LitroVegas, es un casino simulado en Vue`
+- `apunta que hoy terminé el blackjack de LitroVegas`
+- `pasa Litron a pausado`
+- `¿cómo va LitroVegas?`
+
+La skill `resumen-semanal` repasa todos los proyectos y resume qué está en curso, qué lleva más de 14 días sin tocarse y cuál conviene retomar. No modifica ninguna nota.
+
+Si ya tienes notas de proyecto con otro formato, la skill te avisa antes de adaptarlas.
 
 ## Skills
 
@@ -125,6 +175,34 @@ Al arrancar solo se muestran al modelo el nombre y la descripción. Cuando una d
 
 Reinicia Litron o usa `/reset` después de crear o modificar una skill.
 
+## Servidores MCP
+
+MCP es un estándar para que programas externos ofrezcan herramientas al modelo. Litron arranca los servidores indicados en `config.yaml`, lista sus herramientas y expone al modelo únicamente las que aparezcan en `allow`:
+
+```yaml
+mcp_servers:
+  - name: files
+    command: python
+    args: ["-m", "litron.servers.files", "--root", "shared"]
+    allow: [list_directory, read_text_file]
+```
+
+- `command: python` usa el Python del entorno virtual activo.
+- Sin lista `allow`, el servidor no se conecta. Así, una herramienta nueva de un servidor nunca llega al modelo sin que la autorices.
+- Las herramientas se muestran al modelo con el prefijo del servidor, por ejemplo `files__read_text_file`.
+- Si un servidor falla al arrancar, Litron sigue funcionando sin él. El error del servidor aparece en las líneas anteriores al mensaje de arranque. `/mcp` muestra el estado de cada uno.
+- Hay que ejecutar Litron desde la raíz del proyecto, porque el servidor se lanza con rutas relativas.
+
+### Servidor de archivos
+
+`litron/servers/files.py` da acceso de solo lectura a una carpeta (`shared/` por defecto) con dos herramientas: listar el contenido y leer archivos de texto. No puede salir de la carpeta raíz, bloquea `.env*`, `.git`, `.venv`, `node_modules` y `__pycache__`, rechaza archivos binarios y limita cuánto lee.
+
+### Privacidad
+
+Lo que el modelo lee de un servidor MCP forma parte de la conversación. Cuando responde un modelo en la nube (Gemini, Groq), ese contenido se envía a su proveedor. No pongas en `shared/` nada que no enviarías a un tercero, ni apuntes `--root` a carpetas con código o datos de otras personas o empresas.
+
+Un archivo puede contener texto que parezca una instrucción. El prompt del agente le indica al modelo que trate lo que devuelva un servidor como información, pero un modelo pequeño puede dejarse engañar. Por eso los servidores se mantienen en solo lectura.
+
 ## Mover a otra máquina
 
 1. Copia o clona el proyecto.
@@ -139,16 +217,18 @@ El proyecto no usa rutas absolutas.
 - Nunca subas `.env` a Git. Está incluido en `.gitignore`.
 - Litron puede escribir y sobrescribir notas sin pedir confirmación.
 - No guardes contraseñas ni datos sensibles en la bóveda si el repositorio es público.
+- El contenido de `shared/` no se sube a Git, salvo `.gitkeep`.
 
 ## Limitaciones actuales
 
 - La conversación no persiste entre sesiones.
-- Los modelos pequeños pueden equivocarse al elegir herramientas.
+- Los modelos pequeños pueden equivocarse al elegir herramientas o al reescribir notas.
 - No hay confirmación antes de escribir en la memoria.
+- Los servidores MCP solo se lanzan como procesos locales; no hay conexión remota ni autenticación OAuth.
 - Solo interfaz de texto.
 
 ## Próximos pasos
 
-- MCP de solo lectura para conectar herramientas externas.
+- Confirmación antes de escribir y conversaciones persistentes.
 - Voz local.
 - HUD.
