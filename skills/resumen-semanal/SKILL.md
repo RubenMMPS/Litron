@@ -5,20 +5,17 @@ description: Úsala cuando Rubén pida un repaso de sus proyectos personales, qu
 
 # Resumen de proyectos
 
-1. Usa list_notes y quédate con las notas cuyo nombre empieza por `proyectos/`.
+1. Llama una sola vez a project_list. Devuelve una línea por proyecto con su estado, prioridad, última actualización (con los días que han pasado), próximo paso y último avance. No hace falta leer ninguna nota por separado.
 
-2. Lee cada una con read_note. Si hay más de diez, empieza por las de estado `en-curso`. Ignora las `terminado`, salvo que Rubén las pida.
-
-3. De cada proyecto extrae: estado, prioridad, fecha de `actualizado`, primer próximo paso sin marcar (`- [ ]`) y la última entrada del Registro.
-
-4. Calcula cuántos días han pasado desde `actualizado` hasta la fecha actual de tu contexto.
-
-5. Responde con este formato, en español y sin relleno:
+2. Con esa lista, responde en español y sin relleno con este formato:
    - **En curso:** una línea por proyecto con su próximo paso y los días desde la última actualización.
-   - **Pausados:** solo el nombre y el motivo, si consta en la nota.
-   - **Sin tocar hace más de 14 días:** los proyectos en curso que cumplan eso.
+   - **Pausados:** solo el nombre.
+   - **Ideas:** solo el nombre.
+   - **Sin tocar hace más de 14 días:** los proyectos en curso que lo cumplan.
    - **Sugerencia:** en una frase, cuál conviene retomar primero según prioridad y antigüedad.
 
-6. Si a un proyecto le falta `actualizado`, estado o el formato del seguimiento, indícalo al final en una línea para que Rubén decida si adaptar la nota.
+3. Incluye todos los proyectos de la lista. Ignora los `terminado`, salvo que Rubén los pida.
 
-7. No escribas ni modifiques ninguna nota. Al terminar, ofrece guardar el resumen como `resumenes/AAAA-MM-DD` y hazlo solo si Rubén lo acepta.
+4. Si algún proyecto aparece como SIN FORMATO de seguimiento, dilo al final en una línea y ofrece adaptarlo con project_adopt. No lo adaptes sin que él lo acepte.
+
+5. No modifiques ninguna nota.
