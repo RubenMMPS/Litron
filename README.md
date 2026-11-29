@@ -22,6 +22,7 @@ Litron/
 │   ├── agent.py
 │   ├── mcp_client.py
 │   ├── memory.py
+│   ├── projects.py
 │   ├── skills.py
 │   └── servers/
 │       └── files.py
@@ -38,6 +39,7 @@ Litron/
 - `litron/agent.py`: bucle del agente, herramientas y respaldo entre modelos.
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
 - `litron/memory.py`: lectura, escritura, búsqueda y enlaces de la bóveda.
+- `litron/projects.py`: seguimiento de proyectos personales (crear, registrar avances, pasos, resumen).
 - `litron/skills.py`: catálogo y carga de skills.
 - `litron/servers/files.py`: servidor MCP propio, de solo lectura, para una carpeta.
 - `shared/`: la carpeta que el servidor de archivos deja leer al modelo.
@@ -82,7 +84,7 @@ index_note: index
 
 Cada entrada admite opcionalmente `api_base`, `temperature` y `timeout` (60 segundos por defecto).
 
-Los errores que no se resuelven cambiando de modelo, como una clave inválida o un nombre de modelo inexistente, no activan el respaldo y se muestran tal cual.
+Una respuesta vacía del modelo (sin texto ni herramientas) también se trata como fallo y se pasa al siguiente. Los errores que no se resuelven cambiando de modelo, como una clave inválida o un nombre de modelo inexistente, no activan el respaldo y se muestran tal cual.
 
 ### Gemini
 
@@ -125,7 +127,7 @@ La memoria son notas `.md` dentro de `vault/`. Litron puede listarlas, leerlas, 
 
 ## Seguimiento de proyectos personales
 
-La skill `seguimiento-proyecto` convierte la bóveda en un registro de proyectos. Cada proyecto es una nota `proyectos/<nombre>` con este formato:
+Litron lleva un registro de proyectos con herramientas propias, en lugar de pedirle al modelo que escriba las notas a mano: así el formato es siempre el mismo y funciona incluso con modelos pequeños. La skill `seguimiento-proyecto` le indica cuándo usar cada una. Cada proyecto es una nota `proyectos/<nombre>` con este formato:
 
 ```
 ---
@@ -147,6 +149,17 @@ actualizado: AAAA-MM-DD
 
 Estados: `idea`, `en-curso`, `pausado`, `terminado`. Prioridades: `alta`, `media`, `baja`.
 
+| Herramienta | Qué hace |
+| --- | --- |
+| `project_list` | Resume todos los proyectos: estado, prioridad, días desde la última actualización, próximo paso y último avance. |
+| `project_create` | Crea un proyecto y lo añade al índice. |
+| `project_log` | Añade un avance con la fecha de hoy al registro. |
+| `project_update` | Cambia estado, prioridad, stack, repositorio, objetivo o estado actual. |
+| `project_step` | Añade un próximo paso o marca uno como hecho. |
+| `project_adopt` | Adapta una nota antigua al formato sin perder su contenido. |
+
+El nombre del proyecto se localiza sin distinguir mayúsculas, espacios ni guiones (`LitroVegas`, `litro vegas` y `litrovegas` son el mismo). Las fechas y los cálculos de días los hace el código, no el modelo.
+
 Ejemplos de uso:
 
 - `crea el proyecto LitroVegas, es un casino simulado en Vue`
@@ -156,7 +169,7 @@ Ejemplos de uso:
 
 La skill `resumen-semanal` repasa todos los proyectos y resume qué está en curso, qué lleva más de 14 días sin tocarse y cuál conviene retomar. No modifica ninguna nota.
 
-Si ya tienes notas de proyecto con otro formato, la skill te avisa antes de adaptarlas.
+Las notas de proyecto con otro formato aparecen como `SIN FORMATO` en el resumen, y `project_adopt` las adapta conservando todo su contenido (estado `en-curso` y prioridad `media` por defecto, que puedes corregir después).
 
 ## Skills
 
