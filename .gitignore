@@ -6,3 +6,4 @@ vault/.obsidian/workspace*.json
 vault/privado/
 shared/*
 !shared/.gitkeep
+vault/.litron-backups/

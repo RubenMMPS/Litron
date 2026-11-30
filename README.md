@@ -64,7 +64,7 @@ Edita `.env` y añade las claves que vayas a usar. Después, desde la raíz del 
 python -m litron
 ```
 
-Comandos dentro de Litron: `/notas`, `/skills`, `/mcp`, `/reset` y `/salir`.
+Comandos dentro de Litron: `/notas`, `/skills`, `/mcp`, `/copias`, `/deshacer`, `/reset` y `/salir`.
 
 ## Configurar modelos
 
@@ -80,6 +80,7 @@ max_steps: 8
 vault_path: vault
 skills_path: skills
 index_note: index
+confirm_writes: true
 ```
 
 Cada entrada admite opcionalmente `api_base`, `temperature` y `timeout` (60 segundos por defecto).
@@ -124,6 +125,13 @@ La memoria son notas `.md` dentro de `vault/`. Litron puede listarlas, leerlas, 
 - Litron no puede leer ni escribir fuera de `vault/`.
 - La búsqueda separa la consulta en palabras y devuelve las notas que las contienen todas, ya sea en el nombre o en el contenido.
 - La conversación no se guarda entre sesiones: solo persiste lo que se escriba en las notas.
+
+### Protección al escribir
+
+- **Copia antes de sobrescribir.** Cada vez que una nota existente cambia de contenido, la versión anterior se guarda en `vault/.litron-backups/`, con un máximo de 20 copias por nota. Aplica a cualquier escritura, incluidas las de las herramientas de proyecto. Añadir contenido al final de una nota no genera copia, porque no pierde nada.
+- **Confirmación al reemplazar.** Si el modelo intenta reemplazar una nota entera con `write_note`, Litron te lo pregunta en la terminal y muestra cuántas líneas se eliminan y se añaden, un fragmento de cada una y un aviso si el texto nuevo es mucho más corto. Crear una nota nueva o añadir contenido no pide confirmación. Si no respondes `s`, no se escribe nada y el modelo recibe el aviso de que no está autorizado. Se desactiva con `confirm_writes: false`.
+- **Deshacer.** `/copias <nota>` lista las copias, de la más reciente a la más antigua, y `/deshacer <nota> [número]` restaura la elegida (la última por defecto). Antes de restaurar, la versión actual también se guarda, así que se puede volver atrás. Las copias no aparecen en la búsqueda ni en `/notas`, y el modelo no puede leerlas ni escribirlas.
+- La carpeta `vault/.litron-backups/` está en `.gitignore`.
 
 ## Seguimiento de proyectos personales
 
@@ -228,7 +236,7 @@ El proyecto no usa rutas absolutas.
 ## Seguridad
 
 - Nunca subas `.env` a Git. Está incluido en `.gitignore`.
-- Litron puede escribir y sobrescribir notas sin pedir confirmación.
+- Reemplazar una nota existente exige tu confirmación y cada sobrescritura guarda antes una copia (ver Protección al escribir).
 - No guardes contraseñas ni datos sensibles en la bóveda si el repositorio es público.
 - El contenido de `shared/` no se sube a Git, salvo `.gitkeep`.
 
@@ -236,12 +244,12 @@ El proyecto no usa rutas absolutas.
 
 - La conversación no persiste entre sesiones.
 - Los modelos pequeños pueden equivocarse al elegir herramientas o al reescribir notas.
-- No hay confirmación antes de escribir en la memoria.
+- La confirmación solo se pide al reemplazar notas enteras con `write_note`. Añadir contenido y las herramientas de proyecto no la piden, aunque dejan copia.
 - Los servidores MCP solo se lanzan como procesos locales; no hay conexión remota ni autenticación OAuth.
 - Solo interfaz de texto.
 
 ## Próximos pasos
 
-- Confirmación antes de escribir y conversaciones persistentes.
+- Conversaciones persistentes.
 - Voz local.
 - HUD.
