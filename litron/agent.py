@@ -1,3 +1,4 @@
+import difflib
 import json
 from datetime import datetime
 
@@ -24,6 +25,32 @@ FALLBACK_ERRORS = (
     litellm.InternalServerError,
     EmptyResponse,
 )
+
+
+def preview_block(label, sign, items, limit):
+    if not items:
+        return []
+    rows = [f"  {sign} {text if len(text) <= 100 else text[:97] + '...'}" for text in items[:limit]]
+    if len(items) > limit:
+        rows.append(f"  ... ({len(items) - limit} líneas más)")
+    return [label] + rows
+
+
+def describe_change(name, old, new, per_side=10):
+    diff = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))
+    body = [line for line in diff[2:] if not line.startswith("@@")]
+    removed = [line[1:] for line in body if line.startswith("-")]
+    added = [line[1:] for line in body if line.startswith("+")]
+    parts = [f"Litron quiere reemplazar la nota {name} (líneas eliminadas: {len(removed)}, añadidas: {len(added)})."]
+    if old.strip() and len(new) < 0.6 * len(old):
+        parts.append(f"Aviso: el texto nuevo es un {round(100 - 100 * len(new) / len(old))}% más corto que el actual.")
+    parts += preview_block("Se eliminaría:", "-", removed, per_side)
+    parts += preview_block("Se añadiría:", "+", added, per_side)
+    return "\n".join(parts)
+
+
+def deny(summary):
+    return False
 
 
 def tool(name, description, properties, required):
@@ -60,7 +87,7 @@ TOOLS = [
     tool("note_links", "Devuelve los enlaces [[...]] de una nota y las notas que la enlazan.", {"name": NAME}, ["name"]),
     tool(
         "write_note",
-        "Crea o reemplaza una nota completa. Usa [[enlaces]] para conectarla con otras notas.",
+        "Crea una nota nueva o reemplaza una existente por completo (el reemplazo requiere confirmación de Rubén). Usa [[enlaces]] para conectarla con otras notas.",
         {"name": NAME, "content": TEXT},
         ["name", "content"],
     ),
@@ -134,7 +161,7 @@ TOOLS = [
 
 SYSTEM_TEMPLATE = """Eres Litron, el asistente personal de Rubén. Respondes siempre en español, de forma directa y breve.
 
-Tu memoria es una bóveda de notas en markdown enlazadas con [[enlaces]]. No inventes datos sobre Rubén: si necesitas algo, búscalo en la memoria con search_notes o read_note. Si search_notes no encuentra nada, no concluyas que no sabes: usa list_notes y lee con read_note las notas cuyo nombre encaje antes de responder. Cuando aprendas algo duradero y útil sobre él, guárdalo con write_note o append_note, enlazando las notas relacionadas. Cuando crees una nota nueva de un proyecto o persona, añade también una línea con su enlace en la nota index. No guardes contraseñas, claves ni números de cuentas.
+Tu memoria es una bóveda de notas en markdown enlazadas con [[enlaces]]. No inventes datos sobre Rubén: si necesitas algo, búscalo en la memoria con search_notes o read_note. Si search_notes no encuentra nada, no concluyas que no sabes: usa list_notes y lee con read_note las notas cuyo nombre encaje antes de responder. Cuando aprendas algo duradero y útil sobre él, guárdalo: usa append_note para añadir a una nota existente y write_note solo para notas nuevas, porque reemplazar una nota entera obliga a pedir confirmación a Rubén. Enlaza siempre las notas relacionadas. Cuando crees una nota nueva de un proyecto o persona, añade también una línea con su enlace en la nota index. No guardes contraseñas, claves ni números de cuentas.
 
 Tienes un catálogo de skills. Cuando una tarea encaje con la descripción de una skill, cárgala con load_skill antes de actuar y sigue sus instrucciones.
 
@@ -156,8 +183,9 @@ Las herramientas con prefijo `servidor__` vienen de servidores externos en modo 
 
 
 class Agent:
-    def __init__(self, config, base_dir):
+    def __init__(self, config, base_dir, confirm=None):
         self.config = config
+        self.confirm = confirm or deny
         self.vault = Vault(base_dir / config["vault_path"])
         self.skills = Skills(base_dir / config["skills_path"])
         self.projects = Projects(self.vault, config.get("index_note", "index"))
@@ -181,6 +209,13 @@ class Agent:
 
     def close(self):
         self.mcp.close()
+
+    def write_note(self, name, content):
+        if self.config.get("confirm_writes", True) and self.vault.exists(name):
+            current = self.vault.read(name)
+            if current != content and not self.confirm(describe_change(name, current, content)):
+                return f"error: Rubén no autorizó reemplazar {name}. No insistas: pregúntale qué prefiere."
+        return "guardada: " + self.vault.write(name, content)
 
     
     def dispatch(self, name, args):
@@ -207,7 +242,7 @@ class Agent:
                     )
 
                 case "write_note":
-                    return "guardada: " + self.vault.write(args["name"], args["content"])
+                    return self.write_note(args["name"], args["content"])
 
                 case "append_note":
                     return "añadido a: " + self.vault.append(args["name"], args["content"])
