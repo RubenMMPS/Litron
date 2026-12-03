@@ -14,3 +14,5 @@ mcp_servers:
     command: python
     args: ["-m", "litron.servers.files", "--root", "shared"]
     allow: [list_directory, read_text_file]
+sessions_path: sessions
+history_budget_tokens: 3000
