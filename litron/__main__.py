@@ -6,6 +6,7 @@ import yaml
 from dotenv import load_dotenv
 
 from .agent import Agent
+from .sessions import short
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 AFFIRMATIVE = ("s", "si", "sí", "y", "yes")
@@ -61,18 +62,79 @@ def undo(vault, name, number):
     return f"restaurada la copia del {stamp_label(chosen)}; la versión anterior también quedó guardada"
 
 
+def format_sessions(items, current_id, limit=15):
+    rows = []
+    for number, item in enumerate(items[:limit], start=1):
+        mark = " (actual)" if item["id"] == current_id else ""
+        when = item["updated"].replace("T", " ")[:16]
+        rows.append(f"{number}: {when}  {item['title']}  [{len(item['turns'])} turnos]{mark}")
+    if len(items) > limit:
+        rows.append(f"... y {len(items) - limit} más")
+    return "\n".join(rows) or "no hay conversaciones guardadas"
+
+
+def format_recap(data, count=2):
+    rows = []
+    for turn in data["turns"][-count:]:
+        rows.append(f"  Tú: {short(turn['user'], 120)}\n  Litron: {short(turn['reply'], 160)}")
+    return "\n".join(rows)
+
+
+def resume_session(agent, ref):
+    try:
+        items = agent.sessions.list()
+        session_id = agent.sessions.resolve(ref, items)
+        data = agent.resume(session_id)
+    except (ValueError, FileNotFoundError) as error:
+        return f"error: {error}"
+    return f"Conversación retomada: {data['title']} ({len(data['turns'])} turnos). Últimos mensajes:\n{format_recap(data)}"
+
+
+def search_sessions(agent, query):
+    found = agent.sessions.search(query)
+    if not found:
+        return "sin resultados"
+    ids = [item["id"] for item in agent.sessions.list()]
+    return "\n".join(f"{ids.index(item['id']) + 1}: {item['title']} — {item['snippet']}" for item in found)
+
+
+def title_session(agent, title):
+    if not title:
+        return "uso: /titulo <texto>"
+    if not agent.turns:
+        return "esta conversación aún no tiene mensajes guardados"
+    agent.sessions.set_title(agent.session_id, title)
+    return "título actualizado"
+
+
+def delete_session(agent, ref, confirm):
+    try:
+        session_id = agent.sessions.resolve(ref)
+    except ValueError as error:
+        return f"error: {error}"
+    if session_id == agent.session_id and agent.turns:
+        return "no puedes borrar la conversación actual; usa /nueva primero"
+    data = agent.sessions.load(session_id)
+    title = data["title"] if data else session_id
+    if not confirm(f"Se borrará para siempre la conversación: {title}"):
+        return "cancelado"
+    return "conversación borrada" if agent.sessions.delete(session_id) else "no existía"
+
+
 def main():
     load_dotenv(BASE_DIR / ".env")
     agent = Agent(load_config(), BASE_DIR, confirm=ask)
     print(
         f"Litron listo con {agent.config['models'][0]['name']}. "
-        "Comandos: /reset, /notas, /skills, /mcp, /copias, /deshacer, /salir"
+        "Comandos: /nueva, /sesiones, /continuar, /buscar, /titulo, /borrar, /notas, /skills, /mcp, /copias, /deshacer, /salir"
     )
     for server, status in agent.mcp.status.items():
         print(f"  MCP {server}: {status}")
         if status.startswith("error"):
             print("  Revisa las líneas anteriores: el servidor escribe ahí su error al fallar.")
-
+    saved = len(agent.sessions.list())
+    if saved:
+        print(f"Hay {saved} conversaciones guardadas (/sesiones). Empiezas una nueva.")
     try:
         while True:
             try:
@@ -80,68 +142,60 @@ def main():
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
-
             if not text:
                 continue
-
             command, _, rest = text.partition(" ")
-
+            rest = rest.strip()
             match command:
                 case "/salir":
                     break
-
-                case "/reset":
+                case "/reset" | "/nueva":
                     agent.reset()
-                    print("Conversación reiniciada.")
-
+                    print("Nueva conversación. La anterior queda guardada.")
+                case "/sesiones":
+                    print(format_sessions(agent.sessions.list(), agent.session_id))
+                case "/continuar":
+                    print(resume_session(agent, rest) if rest else "uso: /continuar <número o id> (mira /sesiones)")
+                case "/buscar":
+                    print(search_sessions(agent, rest) if rest else "uso: /buscar <texto>")
+                case "/titulo":
+                    print(title_session(agent, rest))
+                case "/borrar":
+                    print(delete_session(agent, rest, ask) if rest else "uso: /borrar <número o id>")
                 case "/notas":
                     print("\n".join(agent.vault.list_notes()) or "(sin notas)")
-
                 case "/skills":
                     for item in agent.skills.catalog():
                         print(f"- {item['name']}: {item['description']}")
-
                 case "/mcp":
                     for server, status in agent.mcp.status.items():
                         print(f"- {server}: {status}")
-
                     for name in agent.mcp.routes:
                         print(f"    {name}")
-
                     if not agent.mcp.status:
                         print("(sin servidores MCP configurados)")
-
                 case "/copias":
-                    print(
-                        show_backups(agent.vault, rest.strip())
-                        if rest.strip()
-                        else "uso: /copias <nota>"
-                    )
-
+                    print(show_backups(agent.vault, rest) if rest else "uso: /copias <nota>")
                 case "/deshacer":
                     parts = rest.split()
-
                     if not parts:
                         print("uso: /deshacer <nota> [número de copia]")
-                        continue
-
-                    number = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
-                    print(undo(agent.vault, parts[0], number))
-
+                    else:
+                        number = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
+                        print(undo(agent.vault, parts[0], number))
                 case _:
                     try:
                         reply = agent.run(text, on_tool=show_tool)
                         print("\nLitron > " + reply)
-
                         if agent.last_model != agent.config["models"][0]["name"]:
                             print(f"  (respondió {agent.last_model})")
-
                     except Exception as error:
                         print(f"Error: {error}", file=sys.stderr)
-
+            if agent.notice:
+                print(f"  ({agent.notice})")
+                agent.notice = ""
     finally:
         agent.close()
-
 
 
 if __name__ == "__main__":
