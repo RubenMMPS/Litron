@@ -23,11 +23,13 @@ Litron/
 │   ├── mcp_client.py
 │   ├── memory.py
 │   ├── projects.py
+│   ├── sessions.py
 │   ├── skills.py
 │   └── servers/
 │       └── files.py
 ├── skills/
 │   └── <nombre>/SKILL.md
+├── sessions/
 ├── shared/
 └── vault/
     ├── index.md
@@ -40,8 +42,10 @@ Litron/
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
 - `litron/memory.py`: lectura, escritura, búsqueda y enlaces de la bóveda.
 - `litron/projects.py`: seguimiento de proyectos personales (crear, registrar avances, pasos, resumen).
+- `litron/sessions.py`: guardado, listado, búsqueda y borrado de conversaciones.
 - `litron/skills.py`: catálogo y carga de skills.
 - `litron/servers/files.py`: servidor MCP propio, de solo lectura, para una carpeta.
+- `sessions/`: una conversación por archivo `.jsonl`. No se sube a Git ni está dentro de la bóveda.
 - `shared/`: la carpeta que el servidor de archivos deja leer al modelo.
 - `vault/`: la memoria. Se puede abrir como bóveda en Obsidian.
 - `skills/`: una carpeta por skill, cada una con su `SKILL.md`.
@@ -132,6 +136,25 @@ La memoria son notas `.md` dentro de `vault/`. Litron puede listarlas, leerlas, 
 - **Confirmación al reemplazar.** Si el modelo intenta reemplazar una nota entera con `write_note`, Litron te lo pregunta en la terminal y muestra cuántas líneas se eliminan y se añaden, un fragmento de cada una y un aviso si el texto nuevo es mucho más corto. Crear una nota nueva o añadir contenido no pide confirmación. Si no respondes `s`, no se escribe nada y el modelo recibe el aviso de que no está autorizado. Se desactiva con `confirm_writes: false`.
 - **Deshacer.** `/copias <nota>` lista las copias, de la más reciente a la más antigua, y `/deshacer <nota> [número]` restaura la elegida (la última por defecto). Antes de restaurar, la versión actual también se guarda, así que se puede volver atrás. Las copias no aparecen en la búsqueda ni en `/notas`, y el modelo no puede leerlas ni escribirlas.
 - La carpeta `vault/.litron-backups/` está en `.gitignore`.
+
+## Conversaciones persistentes
+
+Cada vez que arrancas, Litron empieza una conversación nueva. Las anteriores quedan guardadas y puedes consultarlas y retomarlas:
+
+| Comando | Qué hace |
+|---|---|
+| `/nueva` (o `/reset`) | Empieza otra conversación; la actual queda guardada |
+| `/sesiones` | Lista las conversaciones, la más reciente primero |
+| `/continuar <n o id>` | Retoma una conversación con un breve recordatorio |
+| `/buscar <texto>` | Busca en todas las conversaciones |
+| `/titulo <texto>` | Cambia el título de la conversación actual |
+| `/borrar <n o id>` | Borra una conversación (pide confirmación) |
+
+- Se guarda texto plano, un turno por línea, en `sessions/<id>.jsonl`. No se tokeniza: los tokens dependen del modelo y no ocupan menos.
+- El archivo se crea al terminar el primer turno. Del uso de herramientas solo se guarda el nombre.
+- El modelo recibe un resumen de lo antiguo más los turnos recientes. Cuando el historial supera `history_budget_tokens` (por defecto 3000, pensado para el modelo local de 8K), el propio modelo que responde resume lo antiguo y se conservan hasta 6 turnos tal cual (menos si no caben).
+- Si el resumen falla, se conserva el anterior y los mensajes más viejos dejan de enviarse; Litron te avisa.
+- Las conversaciones pueden contener datos personales: `sessions/` está en `.gitignore`.
 
 ## Seguimiento de proyectos personales
 
@@ -242,7 +265,7 @@ El proyecto no usa rutas absolutas.
 
 ## Limitaciones actuales
 
-- La conversación no persiste entre sesiones.
+- Los resúmenes con modelos pequeños pueden perder detalles; la estimación de tokens es aproximada (3,5 caracteres por token).
 - Los modelos pequeños pueden equivocarse al elegir herramientas o al reescribir notas.
 - La confirmación solo se pide al reemplazar notas enteras con `write_note`. Añadir contenido y las herramientas de proyecto no la piden, aunque dejan copia.
 - Los servidores MCP solo se lanzan como procesos locales; no hay conexión remota ni autenticación OAuth.
@@ -250,6 +273,5 @@ El proyecto no usa rutas absolutas.
 
 ## Próximos pasos
 
-- Conversaciones persistentes.
 - Voz local.
 - HUD.

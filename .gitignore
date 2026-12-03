@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 vault/.obsidian/workspace*.json
 vault/privado/
+vault/.litron-backups/
 shared/*
 !shared/.gitkeep
-vault/.litron-backups/
+sessions/
