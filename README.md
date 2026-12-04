@@ -25,6 +25,11 @@ Litron/
 │   ├── projects.py
 │   ├── sessions.py
 │   ├── skills.py
+│   ├── tools/
+│   │   ├── base.py
+│   │   ├── notes.py
+│   │   ├── projects.py
+│   │   └── skills.py
 │   └── servers/
 │       └── files.py
 ├── skills/
@@ -38,7 +43,8 @@ Litron/
 
 - `config.yaml`: modelos, servidores MCP, número máximo de pasos y rutas.
 - `.env`: claves de API. No se sube a Git.
-- `litron/agent.py`: bucle del agente, herramientas y respaldo entre modelos.
+- `litron/agent.py`: bucle del agente, conversación y respaldo entre modelos.
+- `litron/tools/`: las herramientas del modelo. Cada módulo define sus `SPECS` (esquemas) y `HANDLERS` (funciones); `__init__.py` los reúne. Para añadir una herramienta se crea o amplía un módulo ahí.
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
 - `litron/memory.py`: lectura, escritura, búsqueda y enlaces de la bóveda.
 - `litron/projects.py`: seguimiento de proyectos personales (crear, registrar avances, pasos, resumen).
