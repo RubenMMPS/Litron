@@ -189,6 +189,8 @@ def main():
                         print("\nLitron > " + reply)
                         if agent.last_model != agent.config["models"][0]["name"]:
                             print(f"  (respondió {agent.last_model})")
+                        for model, reason in agent.failures:
+                            print(f"  ({model} falló: {reason})")
                     except Exception as error:
                         print(f"Error: {error}", file=sys.stderr)
             if agent.notice:
