@@ -189,7 +189,17 @@ La primera vez que uses `/voz`, faster-whisper descarga su modelo (`small`, unos
 
 En modo voz, pulsa Enter en el prompt para empezar a grabar y Enter otra vez para terminar. También puedes seguir escribiendo; las respuestas se leen en voz alta mientras el modo esté activo. Ctrl+C mientras habla corta la voz.
 
-Ajustes en `config.yaml`, sección `voice`: `stt_model` (`base` es más rápido y menos preciso, `small` es el equilibrio, `medium` es más preciso y más lento), `tts_voice` (por ejemplo `es_ES-sharvard-medium` o `es_MX-ald-medium`), `max_spoken_chars` (a partir de ahí lee solo el principio y te dice que el resto está en pantalla).
+Ajustes en `config.yaml`, sección `voice`:
+
+- `stt_model`: `base` (rápido, menos preciso), `small` (equilibrio) o `medium` (más preciso y más lento).
+- `beam_size`: precisión del reconocimiento. 5 es preciso; 1 es lo más rápido.
+- `vocabulary`: palabras que Whisper debe esperar (tecnologías, nombres propios). Los nombres de las notas de `proyectos/` se añaden solos.
+- `tts_voice`: la voz de Piper. Prueba varias con `python -m piper_tts.download_voices <voz> --download-dir voices`; por ejemplo `es_ES-sharvard-medium` o `es_MX-claude-high`.
+- `tts_length_scale`: velocidad al hablar. Más de 1.0 habla más despacio, menos de 1.0 más deprisa.
+- `tts_speaker_id`: número de hablante en las voces que tienen varios.
+- `max_spoken_chars`: a partir de ahí lee solo el principio y avisa de que el resto está en pantalla.
+
+En modo voz, Litron recibe una instrucción para contestar con una o dos frases cortas y sin formato, porque se leen en voz alta.
 
 Los modelos corren en CPU: con Gemma en la GPU no compiten por ella, pero sí por la RAM.
 
