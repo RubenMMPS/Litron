@@ -8,4 +8,6 @@ vault/.litron-backups/
 shared/*
 !shared/.gitkeep
 sessions/
+vault/*
+!vault/.gitkeep
 voices/
