@@ -139,7 +139,7 @@ class McpManager:
     def close(self):
         try:
             if self.configs:
-                self.run(self.shutdown(), 10)
-        except Exception:
+                self.run(self.shutdown(), 5)
+        except (Exception, KeyboardInterrupt):
             pass
         self.loop.call_soon_threadsafe(self.loop.stop)
