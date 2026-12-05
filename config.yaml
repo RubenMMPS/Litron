@@ -17,3 +17,9 @@ mcp_servers:
     allow: [list_directory, read_text_file]
 sessions_path: sessions
 history_budget_tokens: 3000
+voice:
+  stt_model: small
+  language: es
+  tts_voice: es_ES-davefx-medium
+  voices_path: voices
+  max_spoken_chars: 700

@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 from .agent import Agent
 from .sessions import short
+from .voice import Voice
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 AFFIRMATIVE = ("s", "si", "sí", "y", "yes")
@@ -121,12 +122,35 @@ def delete_session(agent, ref, confirm):
     return "conversación borrada" if agent.sessions.delete(session_id) else "no existía"
 
 
+def start_voice(config):
+    voice = Voice(config.get("voice"), BASE_DIR)
+    print("Cargando los modelos de voz (la primera vez se descargan)...")
+    voice.load()
+    return voice
+
+
+def hear(voice):
+    print("  Grabando... pulsa Enter cuando termines.")
+    try:
+        return voice.listen(lambda: input())
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return ""
+
+
+def speak(voice, reply):
+    try:
+        voice.speak(reply)
+    except Exception as error:
+        print(f"  (voz: {error})")
+
+
 def main():
     load_dotenv(BASE_DIR / ".env")
     agent = Agent(load_config(), BASE_DIR, confirm=ask)
     print(
         f"Litron listo con {agent.config['models'][0]['name']}. "
-        "Comandos: /nueva, /sesiones, /continuar, /buscar, /titulo, /borrar, /notas, /skills, /mcp, /copias, /deshacer, /salir"
+        "Comandos: /nueva, /sesiones, /continuar, /buscar, /titulo, /borrar, /voz, /texto, /notas, /skills, /mcp, /copias, /deshacer, /salir"
     )
     for server, status in agent.mcp.status.items():
         print(f"  MCP {server}: {status}")
@@ -135,16 +159,26 @@ def main():
     saved = len(agent.sessions.list())
     if saved:
         print(f"Hay {saved} conversaciones guardadas (/sesiones). Empiezas una nueva.")
+    engine = None
+    voice = None
     try:
         while True:
             try:
-                text = input("\nTú > ").strip()
+                text = input("\nTú (Enter = hablar) > " if voice else "\nTú > ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
+            spoken = False
+            if not text and voice:
+                text = hear(voice)
+                spoken = True
+                if not text:
+                    print("  No he oído nada.")
+                    continue
+                print(f"Tú (voz) > {text}")
             if not text:
                 continue
-            command, _, rest = text.partition(" ")
+            command, _, rest = ("", "", text) if spoken else text.partition(" ")
             rest = rest.strip()
             match command:
                 case "/salir":
@@ -162,6 +196,17 @@ def main():
                     print(title_session(agent, rest))
                 case "/borrar":
                     print(delete_session(agent, rest, ask) if rest else "uso: /borrar <número o id>")
+                case "/voz":
+                    try:
+                        engine = engine or start_voice(agent.config)
+                        voice = engine
+                        print("Modo voz activado: pulsa Enter para hablar y Enter para terminar. /texto lo desactiva.")
+                    except Exception as error:
+                        voice = None
+                        print(f"error: {error}")
+                case "/texto":
+                    voice = None
+                    print("Modo texto.")
                 case "/notas":
                     print("\n".join(agent.vault.list_notes()) or "(sin notas)")
                 case "/skills":
@@ -191,6 +236,8 @@ def main():
                             print(f"  (respondió {agent.last_model})")
                         for model, reason in agent.failures:
                             print(f"  ({model} falló: {reason})")
+                        if voice:
+                            speak(voice, reply)
                     except Exception as error:
                         print(f"Error: {error}", file=sys.stderr)
             if agent.notice:
