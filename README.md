@@ -25,6 +25,10 @@ Litron/
 │   ├── projects.py
 │   ├── sessions.py
 │   ├── skills.py
+│   ├── voice/
+│   │   ├── stt.py
+│   │   ├── tts.py
+│   │   └── text.py
 │   ├── tools/
 │   │   ├── base.py
 │   │   ├── notes.py
@@ -35,6 +39,7 @@ Litron/
 ├── skills/
 │   └── <nombre>/SKILL.md
 ├── sessions/
+├── voices/
 ├── shared/
 └── vault/
     ├── index.md
@@ -44,6 +49,8 @@ Litron/
 - `config.yaml`: modelos, servidores MCP, número máximo de pasos y rutas.
 - `.env`: claves de API. No se sube a Git.
 - `litron/agent.py`: bucle del agente, conversación y respaldo entre modelos.
+- `litron/voice/`: voz local. `stt.py` graba el micrófono y transcribe con faster-whisper; `tts.py` habla con Piper; `text.py` limpia el markdown antes de leer.
+- `voices/`: modelos de voz de Piper. No se suben a Git.
 - `litron/tools/`: las herramientas del modelo. Cada módulo define sus `SPECS` (esquemas) y `HANDLERS` (funciones); `__init__.py` los reúne. Para añadir una herramienta se crea o amplía un módulo ahí.
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
 - `litron/memory.py`: lectura, escritura, búsqueda y enlaces de la bóveda.
@@ -162,6 +169,30 @@ Cada vez que arrancas, Litron empieza una conversación nueva. Las anteriores qu
 - Si el resumen falla, se conserva el anterior y los mensajes más viejos dejan de enviarse; Litron te avisa.
 - Las conversaciones pueden contener datos personales: `sessions/` está en `.gitignore`.
 
+## Voz local
+
+Todo funciona en tu PC, sin enviar audio a ningún servidor: faster-whisper transcribe lo que dices y Piper lee las respuestas.
+
+Instalación (una vez, con el entorno virtual activo):
+
+```powershell
+pip install -r requirements-voice.txt
+python -m piper_tts.download_voices es_ES-davefx-medium --download-dir voices
+```
+
+La primera vez que uses `/voz`, faster-whisper descarga su modelo (`small`, unos 250 MB) en la caché de tu usuario.
+
+| Comando | Qué hace |
+|---|---|
+| `/voz` | Activa el modo voz |
+| `/texto` | Vuelve al modo texto |
+
+En modo voz, pulsa Enter en el prompt para empezar a grabar y Enter otra vez para terminar. También puedes seguir escribiendo; las respuestas se leen en voz alta mientras el modo esté activo. Ctrl+C mientras habla corta la voz.
+
+Ajustes en `config.yaml`, sección `voice`: `stt_model` (`base` es más rápido y menos preciso, `small` es el equilibrio, `medium` es más preciso y más lento), `tts_voice` (por ejemplo `es_ES-sharvard-medium` o `es_MX-ald-medium`), `max_spoken_chars` (a partir de ahí lee solo el principio y te dice que el resto está en pantalla).
+
+Los modelos corren en CPU: con Gemma en la GPU no compiten por ella, pero sí por la RAM.
+
 ## Seguimiento de proyectos personales
 
 Litron lleva un registro de proyectos con herramientas propias, en lugar de pedirle al modelo que escriba las notas a mano: así el formato es siempre el mismo y funciona incluso con modelos pequeños. La skill `seguimiento-proyecto` le indica cuándo usar cada una. Cada proyecto es una nota `proyectos/<nombre>` con este formato:
@@ -275,9 +306,8 @@ El proyecto no usa rutas absolutas.
 - Los modelos pequeños pueden equivocarse al elegir herramientas o al reescribir notas.
 - La confirmación solo se pide al reemplazar notas enteras con `write_note`. Añadir contenido y las herramientas de proyecto no la piden, aunque dejan copia.
 - Los servidores MCP solo se lanzan como procesos locales; no hay conexión remota ni autenticación OAuth.
-- Solo interfaz de texto.
+- La voz es por turnos (Enter para grabar); no hay palabra de activación ni interrupción mientras habla.
 
 ## Próximos pasos
 
-- Voz local.
 - HUD.
