@@ -122,8 +122,13 @@ def delete_session(agent, ref, confirm):
     return "conversación borrada" if agent.sessions.delete(session_id) else "no existía"
 
 
-def start_voice(config):
-    voice = Voice(config.get("voice"), BASE_DIR)
+def project_terms(agent):
+    names = [note.split("/")[-1] for note in agent.vault.list_notes() if note.startswith("proyectos/")]
+    return names
+
+
+def start_voice(agent):
+    voice = Voice(agent.config.get("voice"), BASE_DIR, terms=lambda: project_terms(agent))
     print("Cargando los modelos de voz (la primera vez se descargan)...")
     voice.load()
     return voice
@@ -198,14 +203,17 @@ def main():
                     print(delete_session(agent, rest, ask) if rest else "uso: /borrar <número o id>")
                 case "/voz":
                     try:
-                        engine = engine or start_voice(agent.config)
+                        engine = engine or start_voice(agent)
                         voice = engine
+                        agent.voice_mode = True
                         print("Modo voz activado: pulsa Enter para hablar y Enter para terminar. /texto lo desactiva.")
                     except Exception as error:
                         voice = None
+                        agent.voice_mode = False
                         print(f"error: {error}")
                 case "/texto":
                     voice = None
+                    agent.voice_mode = False
                     print("Modo texto.")
                 case "/notas":
                     print("\n".join(agent.vault.list_notes()) or "(sin notas)")

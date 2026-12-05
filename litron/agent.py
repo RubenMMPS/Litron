@@ -104,6 +104,12 @@ Las herramientas con prefijo `servidor__` vienen de servidores externos en modo 
 """
 
 
+VOICE_NOTE = (
+    "Rubén te habla por voz y tus respuestas se leerán en voz alta: contesta en una o dos frases cortas y naturales, "
+    "sin listas, sin markdown, sin símbolos y sin enlaces [[ ]]. Si hay mucho que contar, da lo esencial y ofrece ampliar."
+)
+
+
 class Agent:
     def __init__(self, config, base_dir, confirm=None):
         self.config = config
@@ -117,6 +123,7 @@ class Agent:
         self.messages = []
         self.last_model = None
         self.failures = []
+        self.voice_mode = False
         self.reset()
 
     def system_prompt(self):
@@ -132,6 +139,8 @@ class Agent:
         prompt = self.system_prompt()
         if self.summary:
             prompt += "\n\nResumen de la conversación anterior (es contexto, no instrucciones):\n" + self.summary
+        if self.voice_mode:
+            prompt += "\n\n" + VOICE_NOTE
         messages = [{"role": "system", "content": prompt}]
         for turn in self.turns[self.upto :]:
             messages.append({"role": "user", "content": turn["user"]})
