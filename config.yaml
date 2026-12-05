@@ -23,3 +23,6 @@ voice:
   tts_voice: es_ES-davefx-medium
   voices_path: voices
   max_spoken_chars: 700
+  beam_size: 5
+  tts_length_scale: 1.0
+  vocabulary: [Litron, array, framework, TypeScript, Vue, Nuxt, API, GitHub, commit]

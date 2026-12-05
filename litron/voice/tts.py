@@ -13,12 +13,26 @@ def load_voice_class():
     return PiperVoice
 
 
+def load_config_class():
+    try:
+        from piper_tts import SynthesisConfig
+    except ImportError:
+        try:
+            from piper import SynthesisConfig
+        except ImportError as error:
+            raise VoiceError(INSTALL_HINT) from error
+    return SynthesisConfig
+
+
 class Speaker:
-    def __init__(self, voice_name, folder, limit=700):
+    def __init__(self, voice_name, folder, limit=700, length_scale=1.0, speaker_id=None):
         self.voice_name = voice_name
         self.folder = folder
         self.limit = limit
+        self.length_scale = length_scale
+        self.speaker_id = speaker_id
         self.voice = None
+        self.synthesis = None
 
     def load(self):
         if self.voice is not None:
@@ -30,6 +44,7 @@ class Speaker:
                 f"python -m piper_tts.download_voices {self.voice_name} --download-dir {self.folder}"
             )
         self.voice = load_voice_class().load(model)
+        self.synthesis = load_config_class()(length_scale=self.length_scale, speaker_id=self.speaker_id)
 
     def say(self, text):
         self.load()
@@ -41,7 +56,7 @@ class Speaker:
         if not clean:
             return
         try:
-            for chunk in self.voice.synthesize(clean):
+            for chunk in self.voice.synthesize(clean, self.synthesis):
                 sounddevice.wait()
                 sounddevice.play(chunk.audio_float_array, chunk.sample_rate)
             sounddevice.wait()
