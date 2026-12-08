@@ -18,9 +18,14 @@ def load_config():
         return yaml.safe_load(file)
 
 
-def show_tool(name, args):
-    detail = args.get("name") or args.get("query") or args.get("path") or ""
-    print(f"  · {name} {detail}".rstrip())
+def show_event(event):
+    match event["type"]:
+        case "tool.start":
+            args = event["args"]
+            detail = args.get("name") or args.get("query") or args.get("path") or ""
+            print(f"  · {event['name']} {detail}".rstrip())
+        case "notice":
+            print(f"  ({event['text']})")
 
 
 def ask(summary):
@@ -238,7 +243,7 @@ def main():
                         print(undo(agent.vault, parts[0], number))
                 case _:
                     try:
-                        reply = agent.run(text, on_tool=show_tool)
+                        reply = agent.run(text, on_event=show_event)
                         print("\nLitron > " + reply)
                         if agent.last_model != agent.config["models"][0]["name"]:
                             print(f"  (respondió {agent.last_model})")
@@ -248,9 +253,6 @@ def main():
                             speak(voice, reply)
                     except Exception as error:
                         print(f"Error: {error}", file=sys.stderr)
-            if agent.notice:
-                print(f"  ({agent.notice})")
-                agent.notice = ""
     finally:
         agent.close()
 
