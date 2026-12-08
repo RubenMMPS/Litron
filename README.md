@@ -23,6 +23,7 @@ Litron/
 │   ├── mcp_client.py
 │   ├── memory.py
 │   ├── projects.py
+│   ├── resources.py
 │   ├── sessions.py
 │   ├── skills.py
 │   ├── voice/
@@ -55,6 +56,7 @@ Litron/
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
 - `litron/memory.py`: lectura, escritura, búsqueda y enlaces de la bóveda.
 - `litron/projects.py`: seguimiento de proyectos personales (crear, registrar avances, pasos, resumen).
+- `litron/resources.py`: lo que comparten todas las conversaciones (bóveda, skills, proyectos, MCP, sesiones) y el cerrojo que hace que el modelo atienda un turno cada vez.
 - `litron/sessions.py`: guardado, listado, búsqueda y borrado de conversaciones.
 - `litron/skills.py`: catálogo y carga de skills.
 - `litron/servers/files.py`: servidor MCP propio, de solo lectura, para una carpeta.
@@ -149,6 +151,23 @@ La memoria son notas `.md` dentro de `vault/`. Litron puede listarlas, leerlas, 
 - **Confirmación al reemplazar.** Si el modelo intenta reemplazar una nota entera con `write_note`, Litron te lo pregunta en la terminal y muestra cuántas líneas se eliminan y se añaden, un fragmento de cada una y un aviso si el texto nuevo es mucho más corto. Crear una nota nueva o añadir contenido no pide confirmación. Si no respondes `s`, no se escribe nada y el modelo recibe el aviso de que no está autorizado. Se desactiva con `confirm_writes: false`.
 - **Deshacer.** `/copias <nota>` lista las copias, de la más reciente a la más antigua, y `/deshacer <nota> [número]` restaura la elegida (la última por defecto). Antes de restaurar, la versión actual también se guarda, así que se puede volver atrás. Las copias no aparecen en la búsqueda ni en `/notas`, y el modelo no puede leerlas ni escribirlas.
 - La carpeta `vault/.litron-backups/` está en `.gitignore`.
+
+## Arquitectura: núcleo y clientes
+
+El agente no imprime nada: informa de lo que pasa con eventos, y quien lo use (el CLI hoy, una API después) decide cómo mostrarlos. `agent.run(texto, on_event=función)` emite:
+
+| Evento | Campos | Cuándo |
+|---|---|---|
+| `tool.start` | `name`, `args` | Antes de ejecutar una herramienta |
+| `tool.end` | `name`, `ok` | Al terminar la herramienta |
+| `fallback` | `model`, `reason` | Un modelo falló y se pasa al siguiente |
+| `notice` | `text` | Avisos (por ejemplo, que se resumió el historial) |
+| `message` | `text` | Respuesta final |
+| `done` | `model`, `tools`, `failures` | Fin del turno |
+
+- `agent.fork()` crea otra conversación que comparte los recursos (bóveda, MCP, sesiones) pero tiene su propio historial. Así podrá haber varios clientes a la vez.
+- El modelo atiende un turno cada vez. Si otra conversación está en curso, `run` espera hasta `queue_timeout` segundos (por defecto 120) y lanza `Busy`.
+- Si quien escucha los eventos falla (por ejemplo, un cliente que se desconecta), el turno continúa y se guarda igualmente.
 
 ## Conversaciones persistentes
 
