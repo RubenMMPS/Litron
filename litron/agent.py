@@ -4,18 +4,18 @@ from datetime import datetime
 
 import litellm
 
-from .mcp_client import McpManager
-from .memory import Vault
-from .projects import Projects
-from .sessions import Sessions
-from .skills import Skills
-from .tools import HANDLERS, TOOLS
+from .resources import Resources
+from .tools import HANDLERS
 
 litellm.drop_params = True
 litellm.suppress_debug_info = True
 
 
 class EmptyResponse(Exception):
+    pass
+
+
+class Busy(Exception):
     pass
 
 
@@ -111,20 +111,34 @@ VOICE_NOTE = (
 
 
 class Agent:
-    def __init__(self, config, base_dir, confirm=None):
+    def __init__(self, config, base_dir=None, confirm=None, resources=None):
         self.config = config
         self.confirm = confirm or deny
-        self.vault = Vault(base_dir / config["vault_path"])
-        self.skills = Skills(base_dir / config["skills_path"])
-        self.projects = Projects(self.vault, config.get("index_note", "index"))
-        self.mcp = McpManager(config.get("mcp_servers"))
-        self.tools = TOOLS + self.mcp.specs
-        self.sessions = Sessions(base_dir / config.get("sessions_path", "sessions"))
+        self.owns_resources = resources is None
+        self.resources = resources or Resources(config, base_dir)
+        self.vault = self.resources.vault
+        self.skills = self.resources.skills
+        self.projects = self.resources.projects
+        self.mcp = self.resources.mcp
+        self.tools = self.resources.tools
+        self.sessions = self.resources.sessions
+        self.listener = None
         self.messages = []
         self.last_model = None
         self.failures = []
         self.voice_mode = False
         self.reset()
+
+    def fork(self, confirm=None):
+        return Agent(self.config, confirm=confirm, resources=self.resources)
+
+    def emit(self, event):
+        if self.listener is None:
+            return
+        try:
+            self.listener(event)
+        except Exception:
+            pass
 
     def system_prompt(self):
         catalog = self.skills.catalog()
@@ -152,7 +166,6 @@ class Agent:
         self.turns = []
         self.summary = ""
         self.upto = 0
-        self.notice = ""
         self.messages = self.context()
 
     def resume(self, session_id):
@@ -163,7 +176,6 @@ class Agent:
         self.turns = data["turns"]
         self.summary = data["summary"]
         self.upto = data["upto"]
-        self.notice = ""
         self.messages = self.context()
         return data
 
@@ -199,19 +211,19 @@ class Agent:
                 raise EmptyResponse("resumen vacío")
         except Exception:
             self.upto += cut
-            self.notice = "No pude resumir la conversación; los mensajes más antiguos dejan de enviarse al modelo."
+            self.emit({"type": "notice", "text": "No pude resumir la conversación; los mensajes más antiguos dejan de enviarse al modelo."})
             return
         self.upto += cut
         self.summary = text
         self.persist({"type": "summary", "text": text, "upto": self.upto})
-        self.notice = "Resumí los mensajes más antiguos para no saturar el contexto."
+        self.emit({"type": "notice", "text": "Resumí los mensajes más antiguos para no saturar el contexto."})
 
     def persist(self, record):
         record = {**record, "time": datetime.now().isoformat(timespec="seconds")}
         try:
             self.sessions.append(self.session_id, record)
         except OSError as error:
-            self.notice = f"No pude guardar la conversación: {error}"
+            self.emit({"type": "notice", "text": f"No pude guardar la conversación: {error}"})
         return record
 
     def record_turn(self, user_text, reply, tools):
@@ -221,7 +233,8 @@ class Agent:
         self.turns.append(record)
 
     def close(self):
-        self.mcp.close()
+        if self.owns_resources:
+            self.resources.close()
 
     def write_note(self, name, content):
         if self.config.get("confirm_writes", True) and self.vault.exists(name):
@@ -245,6 +258,7 @@ class Agent:
         reason = f"{type(error).__name__}: {' '.join(str(error).split())[:160]}"
         if (model, reason) not in self.failures:
             self.failures.append((model, reason))
+            self.emit({"type": "fallback", "model": model, "reason": reason})
 
     def complete(self, messages=None, use_tools=True, track=True):
         last_error = None
@@ -275,7 +289,25 @@ class Agent:
             return message
         raise last_error
 
-    def run(self, user_text, on_tool=None):
+    def run(self, user_text, on_event=None):
+        timeout = self.config.get("queue_timeout", 120)
+        if not self.resources.lock.acquire(timeout=timeout):
+            raise Busy("Litron está atendiendo otra conversación; inténtalo de nuevo en un momento.")
+        self.listener = on_event
+        try:
+            return self.turn(user_text)
+        finally:
+            self.listener = None
+            self.resources.lock.release()
+
+    def finish(self, user_text, reply, used):
+        self.emit({"type": "message", "text": reply})
+        self.record_turn(user_text, reply, used)
+        failures = [{"model": model, "reason": reason} for model, reason in self.failures]
+        self.emit({"type": "done", "model": self.last_model, "tools": used, "failures": failures})
+        return reply
+
+    def turn(self, user_text):
         self.failures = []
         self.consolidate()
         self.messages = self.context() + [{"role": "user", "content": user_text}]
@@ -295,27 +327,17 @@ class Agent:
                 ]
             self.messages.append(entry)
             if not calls:
-                reply = message.content or ""
-                self.record_turn(user_text, reply, used)
-                return reply
+                return self.finish(user_text, message.content or "", used)
             for call in calls:
-                if call.function.name not in used:
-                    used.append(call.function.name)
+                name = call.function.name
+                if name not in used:
+                    used.append(name)
                 try:
                     args = json.loads(call.function.arguments or "{}")
                 except json.JSONDecodeError:
                     args = {}
-                if on_tool:
-                    on_tool(call.function.name, args)
-                result = self.dispatch(call.function.name, args)
-                self.messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call.id,
-                        "name": call.function.name,
-                        "content": result,
-                    }
-                )
-        reply = "Me quedé sin pasos antes de terminar. Reformula o divide la petición."
-        self.record_turn(user_text, reply, used)
-        return reply
+                self.emit({"type": "tool.start", "name": name, "args": args})
+                result = self.dispatch(name, args)
+                self.emit({"type": "tool.end", "name": name, "ok": not result.startswith("error")})
+                self.messages.append({"role": "tool", "tool_call_id": call.id, "name": name, "content": result})
+        return self.finish(user_text, "Me quedé sin pasos antes de terminar. Reformula o divide la petición.", used)
