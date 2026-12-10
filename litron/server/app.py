@@ -1,0 +1,188 @@
+import asyncio
+import json
+import os
+import secrets
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from .hub import Hub
+
+KEEPALIVE_SECONDS = 15
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=20000)
+    session: str | None = None
+    voice: bool = False
+
+
+class ConfirmRequest(BaseModel):
+    allow: bool
+
+
+class TitleRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+def sse(event):
+    return f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
+def summarize_session(item):
+    return {"id": item["id"], "title": item["title"], "turns": len(item["turns"]), "updated": item["updated"]}
+
+
+def create_app(config, base_dir, token=None, hub=None):
+    hub = hub or Hub(config, base_dir)
+    token = token or os.environ.get("LITRON_TOKEN") or ""
+    settings = config.get("server") or {}
+    sessions = hub.root.sessions
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        hub.close()
+
+    app = FastAPI(title="Litron", lifespan=lifespan)
+    app.state.hub = hub
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.get("cors_origins", []),
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    def require_token(authorization: str = Header(default="")):
+        scheme, _, value = authorization.partition(" ")
+        valid = bool(token) and scheme.lower() == "bearer" and secrets.compare_digest(value.encode(), token.encode())
+        if not valid:
+            raise HTTPException(401, "token inválido", headers={"WWW-Authenticate": "Bearer"})
+
+    router = APIRouter(dependencies=[Depends(require_token)])
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @router.get("/status")
+    def status():
+        return {
+            "models": [entry["name"] for entry in config["models"]],
+            "mcp": hub.root.mcp.status,
+            "busy": hub.busy(),
+        }
+
+    @router.post("/chat")
+    async def chat(body: ChatRequest):
+        try:
+            agent = hub.open(body.session)
+        except (FileNotFoundError, ValueError):
+            raise HTTPException(404, "conversación no encontrada")
+        loop = asyncio.get_running_loop()
+        queue = asyncio.Queue()
+
+        def push(event):
+            loop.call_soon_threadsafe(queue.put_nowait, event)
+
+        queued = hub.busy()
+
+        async def events():
+            yield sse({"type": "session", "id": agent.session_id})
+            if queued:
+                yield sse({"type": "queued"})
+            hub.start(agent, body.message, body.voice, push)
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), KEEPALIVE_SECONDS)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                if event is None:
+                    break
+                yield sse(event)
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @router.post("/confirm/{ident}")
+    def confirm(ident: str, body: ConfirmRequest):
+        if not hub.answer(ident, body.allow):
+            raise HTTPException(404, "confirmación no encontrada o caducada")
+        return {"ok": True}
+
+    @router.get("/sessions")
+    def list_sessions():
+        return [summarize_session(item) for item in sessions.list()]
+
+    @router.get("/sessions/search")
+    def search_sessions(q: str):
+        return sessions.search(q)
+
+    @router.get("/sessions/{session_id}")
+    def get_session(session_id: str):
+        try:
+            data = sessions.load(session_id)
+        except ValueError:
+            data = None
+        if data is None:
+            raise HTTPException(404, "conversación no encontrada")
+        turns = [
+            {key: turn.get(key) for key in ("time", "user", "reply", "model", "tools")} for turn in data["turns"]
+        ]
+        return {**summarize_session(data), "summarized": bool(data["summary"]), "history": turns}
+
+    @router.patch("/sessions/{session_id}")
+    def rename_session(session_id: str, body: TitleRequest):
+        try:
+            data = sessions.load(session_id)
+        except ValueError:
+            data = None
+        if data is None:
+            raise HTTPException(404, "conversación no encontrada")
+        sessions.set_title(session_id, body.title.strip())
+        return {"ok": True}
+
+    @router.delete("/sessions/{session_id}")
+    def delete_session(session_id: str):
+        try:
+            deleted = sessions.delete(session_id)
+        except ValueError:
+            deleted = False
+        if not deleted:
+            raise HTTPException(404, "conversación no encontrada")
+        hub.forget(session_id)
+        return {"ok": True}
+
+    @router.get("/notes")
+    def list_notes():
+        return hub.root.vault.list_notes()
+
+    @router.get("/notes/{name:path}")
+    def read_note(name: str):
+        try:
+            return {"name": name, "content": hub.root.vault.read(name)}
+        except FileNotFoundError:
+            raise HTTPException(404, "nota no encontrada")
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+
+    @router.get("/projects")
+    def projects():
+        return {"summary": hub.root.projects.summary()}
+
+    @router.get("/tools")
+    def tools():
+        return [
+            {"name": spec["function"]["name"], "description": spec["function"]["description"]}
+            for spec in hub.root.tools
+        ]
+
+    app.include_router(router)
+    return app
