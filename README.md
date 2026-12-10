@@ -26,6 +26,10 @@ Litron/
 │   ├── resources.py
 │   ├── sessions.py
 │   ├── skills.py
+│   ├── server/
+│   │   ├── app.py
+│   │   ├── hub.py
+│   │   └── __main__.py
 │   ├── voice/
 │   │   ├── stt.py
 │   │   ├── tts.py
@@ -50,6 +54,7 @@ Litron/
 - `config.yaml`: modelos, servidores MCP, número máximo de pasos y rutas.
 - `.env`: claves de API. No se sube a Git.
 - `litron/agent.py`: bucle del agente, conversación y respaldo entre modelos.
+- `litron/server/`: la API HTTP (FastAPI). `app.py` define las rutas, `hub.py` gestiona las conversaciones abiertas, los turnos y las confirmaciones.
 - `litron/voice/`: voz local. `stt.py` graba el micrófono y transcribe con faster-whisper; `tts.py` habla con Piper; `text.py` limpia el markdown antes de leer.
 - `voices/`: modelos de voz de Piper. No se suben a Git.
 - `litron/tools/`: las herramientas del modelo. Cada módulo define sus `SPECS` (esquemas) y `HANDLERS` (funciones); `__init__.py` los reúne. Para añadir una herramienta se crea o amplía un módulo ahí.
@@ -168,6 +173,39 @@ El agente no imprime nada: informa de lo que pasa con eventos, y quien lo use (e
 - `agent.fork()` crea otra conversación que comparte los recursos (bóveda, MCP, sesiones) pero tiene su propio historial. Así podrá haber varios clientes a la vez.
 - El modelo atiende un turno cada vez. Si otra conversación está en curso, `run` espera hasta `queue_timeout` segundos (por defecto 120) y lanza `Busy`.
 - Si quien escucha los eventos falla (por ejemplo, un cliente que se desconecta), el turno continúa y se guarda igualmente.
+
+## API
+
+Litron también se puede usar por HTTP, que es lo que consumirán el HUD web y el móvil. Es gratis: FastAPI y uvicorn.
+
+```powershell
+pip install -r requirements-server.txt
+python -m litron.server
+```
+
+Escucha en `127.0.0.1:8765` (solo tu PC). Todas las rutas, salvo `/health`, exigen la cabecera `Authorization: Bearer <token>`. El token es `LITRON_TOKEN` de tu `.env`; si no existe, el servidor genera uno temporal y lo imprime. Ponlo en `.env` (una cadena larga y aleatoria) para que no cambie.
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /chat` | Envía `{"message", "session"?, "voice"?}` y devuelve un flujo SSE con los eventos del turno |
+| `POST /confirm/{id}` | Responde `{"allow": true/false}` a una confirmación pendiente |
+| `GET /sessions`, `GET /sessions/{id}`, `GET /sessions/search?q=` | Historial |
+| `PATCH /sessions/{id}`, `DELETE /sessions/{id}` | Cambiar título, borrar |
+| `GET /notes`, `GET /notes/{ruta}`, `GET /projects`, `GET /tools` | Consulta de la memoria, los proyectos y las herramientas |
+| `GET /status` | Modelos, estado del MCP y si el modelo está ocupado |
+| `GET /health` | Sin autenticación; comprueba que el servidor responde |
+
+Eventos de `/chat`: los del agente (`tool.start`, `tool.end`, `fallback`, `notice`, `message`, `done`) más `session` (primer evento, con el identificador), `queued` (hay otro turno en curso), `confirm.request` y `confirm.resolved` (confirmaciones), y `error`. Si `session` va vacío se crea una conversación nueva; con un identificador se continúa esa.
+
+Ejemplo:
+
+```powershell
+curl.exe -N -H "Authorization: Bearer $env:LITRON_TOKEN" -H "Content-Type: application/json" -d '{\"message\":\"hola\"}' http://127.0.0.1:8765/chat
+```
+
+Cuando el agente va a sobrescribir una nota, emite `confirm.request` con el resumen del cambio y espera a que respondas en `/confirm/{id}`; si no contestas en `confirm_timeout` segundos (120), se deniega.
+
+Seguridad: por defecto solo escucha en localhost, y cualquier acceso desde fuera (móvil, otro equipo) debe pasar por Tailscale. No lo expongas a internet.
 
 ## Conversaciones persistentes
 
