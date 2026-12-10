@@ -17,6 +17,11 @@ mcp_servers:
     allow: [list_directory, read_text_file]
 sessions_path: sessions
 history_budget_tokens: 3000
+server:
+  host: 127.0.0.1
+  port: 8765
+  cors_origins: ["http://localhost:5173"]
+  confirm_timeout: 120
 voice:
   stt_model: small
   language: es
