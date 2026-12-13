@@ -45,6 +45,7 @@ Litron/
 │   └── <nombre>/SKILL.md
 ├── sessions/
 ├── voices/
+├── web/
 ├── shared/
 └── vault/
     ├── index.md
@@ -56,6 +57,7 @@ Litron/
 - `litron/agent.py`: bucle del agente, conversación y respaldo entre modelos.
 - `litron/server/`: la API HTTP (FastAPI). `app.py` define las rutas, `hub.py` gestiona las conversaciones abiertas, los turnos y las confirmaciones.
 - `litron/voice/`: voz local. `stt.py` graba el micrófono y transcribe con faster-whisper; `tts.py` habla con Piper; `text.py` limpia el markdown antes de leer.
+- `web/`: la interfaz web (React Router v8 en modo SPA, instalable como PWA). Se compila y la sirve el propio servidor.
 - `voices/`: modelos de voz de Piper. No se suben a Git.
 - `litron/tools/`: las herramientas del modelo. Cada módulo define sus `SPECS` (esquemas) y `HANDLERS` (funciones); `__init__.py` los reúne. Para añadir una herramienta se crea o amplía un módulo ahí.
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
@@ -197,15 +199,39 @@ Escucha en `127.0.0.1:8765` (solo tu PC). Todas las rutas, salvo `/health`, exig
 
 Eventos de `/chat`: los del agente (`tool.start`, `tool.end`, `fallback`, `notice`, `message`, `done`) más `session` (primer evento, con el identificador), `queued` (hay otro turno en curso), `confirm.request` y `confirm.resolved` (confirmaciones), y `error`. Si `session` va vacío se crea una conversación nueva; con un identificador se continúa esa.
 
-Ejemplo:
+Ejemplo (sustituye `TU_TOKEN` por el valor de `LITRON_TOKEN` de tu `.env`; el servidor lee ese archivo, pero tu terminal no):
 
 ```powershell
-curl.exe -N -H "Authorization: Bearer $env:LITRON_TOKEN" -H "Content-Type: application/json" -d '{\"message\":\"hola\"}' http://127.0.0.1:8765/chat
+curl.exe -N -H "Authorization: Bearer TU_TOKEN" -H "Content-Type: application/json" -d '{\"message\":\"hola\"}' http://127.0.0.1:8765/chat
 ```
+
+Para generar un token: `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Si PowerShell estropea las comillas del JSON, guarda el cuerpo en `body.json` y usa `-d "@body.json"`.
 
 Cuando el agente va a sobrescribir una nota, emite `confirm.request` con el resumen del cambio y espera a que respondas en `/confirm/{id}`; si no contestas en `confirm_timeout` segundos (120), se deniega.
 
 Seguridad: por defecto solo escucha en localhost, y cualquier acceso desde fuera (móvil, otro equipo) debe pasar por Tailscale. No lo expongas a internet.
+
+## Web (PWA)
+
+La interfaz web es un cliente más de la API: chat con el estado en vivo (qué herramienta usa, si espera tu confirmación, si un modelo falló y entró el siguiente), historial con búsqueda, renombrar y borrar, y una página de memoria con tus notas, proyectos y herramientas (solo lectura). Es gratis y no necesita Vercel: la sirve el mismo servidor.
+
+Necesita Node 22.22 o superior (`node -v`).
+
+```powershell
+cd web
+npm install
+npm run build
+cd ..
+python -m litron.server
+```
+
+Abre `http://127.0.0.1:8765`, pega el `LITRON_TOKEN` de tu `.env` y listo. El token se guarda en ese navegador hasta que pulses "Cerrar sesión".
+
+Para desarrollar la web con recarga en caliente, arranca el servidor y en otra terminal `npm run dev` dentro de `web/` (abre `http://localhost:5173`; ya está permitido en `cors_origins`).
+
+La web está pensada para instalarse como app: en Chrome o Edge, "Instalar Litron"; en el móvil, "Añadir a la pantalla de inicio". Para el móvil hace falta HTTPS, que se consigue con Tailscale (siguiente paso).
+
+Rutas de la web: `/`, `/c/<id>`, `/memoria` y `/login`. No choca con la API porque la API no responde a esas rutas con HTML.
 
 ## Conversaciones persistentes
 
