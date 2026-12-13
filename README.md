@@ -57,7 +57,7 @@ Litron/
 - `litron/agent.py`: bucle del agente, conversación y respaldo entre modelos.
 - `litron/server/`: la API HTTP (FastAPI). `app.py` define las rutas, `hub.py` gestiona las conversaciones abiertas, los turnos y las confirmaciones.
 - `litron/voice/`: voz local. `stt.py` graba el micrófono y transcribe con faster-whisper; `tts.py` habla con Piper; `text.py` limpia el markdown antes de leer.
-- `web/`: la interfaz web (React Router v8 en modo SPA, instalable como PWA). Se compila y la sirve el propio servidor.
+- `web/`: la interfaz web (React Router v8 en modo SPA, estilos con Tailwind CSS v4, instalable como PWA). Tiene modo claro y oscuro: el botón de la barra superior (sol/luna) alterna entre ambos, la elección se guarda en el navegador y, mientras no elijas, se sigue el tema del sistema. Los colores están como variables en `web/app/app.css`. Se compila y la sirve el propio servidor.
 - `voices/`: modelos de voz de Piper. No se suben a Git.
 - `litron/tools/`: las herramientas del modelo. Cada módulo define sus `SPECS` (esquemas) y `HANDLERS` (funciones); `__init__.py` los reúne. Para añadir una herramienta se crea o amplía un módulo ahí.
 - `litron/mcp_client.py`: conexión con servidores MCP y filtrado de herramientas.
