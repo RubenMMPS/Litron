@@ -6,7 +6,7 @@ import uvicorn
 import yaml
 from dotenv import load_dotenv
 
-from .app import create_app
+from .app import create_app, web_directory
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -23,7 +23,12 @@ def main():
         print(f"  LITRON_TOKEN={token}")
         print("Añádelo a .env para que no cambie.")
     app = create_app(config, BASE_DIR, token=token)
-    uvicorn.run(app, host=settings.get("host", "127.0.0.1"), port=settings.get("port", 8765), log_level="warning")
+    host, port = settings.get("host", "127.0.0.1"), settings.get("port", 8765)
+    if web_directory(config, BASE_DIR) is not None:
+        print(f"Web de Litron en http://{host}:{port}")
+    else:
+        print("Solo API: la web no está compilada (cd web; npm install; npm run build).")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":

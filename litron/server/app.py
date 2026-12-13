@@ -4,14 +4,18 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .hub import Hub
 
 KEEPALIVE_SECONDS = 15
+DEFAULT_WEB_PATH = "web/build/client"
+IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 class ChatRequest(BaseModel):
@@ -34,6 +38,28 @@ def sse(event):
 
 def summarize_session(item):
     return {"id": item["id"], "title": item["title"], "turns": len(item["turns"]), "updated": item["updated"]}
+
+
+def web_directory(config, base_dir):
+    settings = config.get("server") or {}
+    folder = Path(base_dir) / settings.get("web_path", DEFAULT_WEB_PATH)
+    return folder if (folder / "index.html").is_file() else None
+
+
+def mount_web(app, folder):
+    root = folder.resolve()
+    index = root / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def web(path: str, request: Request):
+        if path:
+            target = (root / path).resolve()
+            if root in target.parents and target.is_file():
+                cache = IMMUTABLE if path.startswith("assets/") else "no-cache"
+                return FileResponse(target, headers={"Cache-Control": cache})
+        if "text/html" in request.headers.get("accept", ""):
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        raise HTTPException(404, "no encontrado")
 
 
 def create_app(config, base_dir, token=None, hub=None):
@@ -185,4 +211,8 @@ def create_app(config, base_dir, token=None, hub=None):
         ]
 
     app.include_router(router)
+    web = web_directory(config, base_dir)
+    app.state.web = web
+    if web is not None:
+        mount_web(app, web)
     return app
