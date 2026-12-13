@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { redirect, useNavigate } from "react-router";
+import { Mark } from "../components/Mark";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { ApiError, api, clearToken, getToken, setToken } from "../lib/api";
+import { btnPrimary, field } from "../lib/ui";
 
 export async function clientLoader() {
   if (!getToken()) return null;
@@ -40,13 +43,14 @@ export default function Login() {
   }
 
   return (
-    <div className="boot">
-      <form className="card" onSubmit={submit}>
-        <div className="empty-mark" aria-hidden="true">L</div>
-        <h1>Litron</h1>
-        <p className="hint">Pega el token de acceso (LITRON_TOKEN de tu archivo .env).</p>
+    <div className="grid min-h-dvh place-items-center p-4">
+      <ThemeToggle className="fixed right-4 top-4" />
+      <form className="grid w-full max-w-sm justify-items-center gap-3.5 rounded-2xl border border-line bg-panel p-7 text-center" onSubmit={submit}>
+        <Mark />
+        <h1 className="text-2xl font-semibold">Litron</h1>
+        <p className="m-0 text-sm text-muted">Pega el token de acceso (LITRON_TOKEN de tu archivo .env).</p>
         <input
-          className="field"
+          className={field}
           type="password"
           autoComplete="current-password"
           placeholder="Token"
@@ -55,8 +59,12 @@ export default function Login() {
           onChange={(event) => setValue(event.target.value)}
           autoFocus
         />
-        {error && <p className="form-error">{error}</p>}
-        <button className="btn primary wide" type="submit" disabled={!token.trim() || checking}>
+        {error && (
+          <p className="m-0 text-sm text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <button className={`${btnPrimary} w-full`} type="submit" disabled={!token.trim() || checking}>
           {checking ? "Comprobando…" : "Entrar"}
         </button>
       </form>

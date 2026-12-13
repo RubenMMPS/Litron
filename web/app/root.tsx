@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import type { Route } from "./+types/root";
+import { Mark } from "./components/Mark";
+import { THEME_SCRIPT } from "./lib/theme";
+import { btnPrimary } from "./lib/ui";
 import "./app.css";
 
 export const links: Route.LinksFunction = () => [
@@ -11,11 +14,12 @@ export const links: Route.LinksFunction = () => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#0a0e14" />
+        <meta name="theme-color" content="#0a0e14" suppressHydrationWarning />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="Litron" />
         <title>Litron</title>
@@ -42,8 +46,8 @@ export default function App() {
 
 export function HydrateFallback() {
   return (
-    <div className="boot">
-      <div className="empty-mark" aria-hidden="true">L</div>
+    <div className="grid min-h-dvh place-items-center p-4">
+      <Mark />
     </div>
   );
 }
@@ -55,11 +59,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       ? error.message
       : "Error desconocido";
   return (
-    <div className="boot">
-      <div className="card">
-        <h1>Algo ha fallado</h1>
-        <p className="hint">{message}</p>
-        <a className="btn primary" href="/">
+    <div className="grid min-h-dvh place-items-center p-4">
+      <div className="grid w-full max-w-sm justify-items-center gap-3.5 rounded-2xl border border-line bg-panel p-7 text-center">
+        <h1 className="text-xl font-semibold">Algo ha fallado</h1>
+        <p className="m-0 text-sm text-muted">{message}</p>
+        <a className={btnPrimary} href="/">
           Volver al inicio
         </a>
       </div>

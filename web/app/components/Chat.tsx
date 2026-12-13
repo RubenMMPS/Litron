@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useRevalidator } from "react-router";
 import { ApiError, api, chatStream, type AgentEvent, type Failure, type HistoryTurn } from "../lib/api";
 import { shortModel, toolDetail, toolLabel } from "../lib/format";
+import { chip, chipModel, chipWarn } from "../lib/ui";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Mark } from "./Mark";
 import { Markdown } from "./Markdown";
 
 type Item =
@@ -175,13 +177,17 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
   const empty = items.length === 0 && !running;
 
   return (
-    <div className="chat">
-      <div className="messages" ref={scrollRef} aria-live="polite">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-5"
+        ref={scrollRef}
+        aria-live="polite"
+      >
         {empty && (
-          <div className="empty">
-            <div className="empty-mark" aria-hidden="true">L</div>
-            <h1>¿En qué te ayudo?</h1>
-            <p>Pregúntame por tus proyectos, tus notas o cualquier duda de programación.</p>
+          <div className="m-auto grid justify-items-center gap-2.5 text-center text-muted">
+            <Mark />
+            <h1 className="text-2xl font-semibold text-fg">¿En qué te ayudo?</h1>
+            <p className="m-0 max-w-[34ch]">Pregúntame por tus proyectos, tus notas o cualquier duda de programación.</p>
           </div>
         )}
         {items.map((item) => (
@@ -190,7 +196,7 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
         {live && <Activity live={live} />}
       </div>
       <form
-        className="composer"
+        className="mx-auto flex w-full max-w-3xl items-end gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -203,6 +209,7 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
           placeholder="Escribe a Litron…"
           aria-label="Mensaje"
           enterKeyHint="send"
+          className="max-h-44 flex-1 resize-none rounded-2xl border border-line bg-panel px-3.5 py-2.5 leading-snug text-fg placeholder:text-muted"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -211,7 +218,7 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
             }
           }}
         />
-        <button className="btn primary send" type="submit" disabled={running || !draft.trim()} aria-label="Enviar">
+        <button className="inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-accent bg-accent text-xl font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45" type="submit" disabled={running || !draft.trim()} aria-label="Enviar">
           ↑
         </button>
       </form>
@@ -223,67 +230,88 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
 function Message({ item }: { item: Item }) {
   if (item.role === "user") {
     return (
-      <div className="msg user">
-        <div className="bubble">{item.text}</div>
+      <div className="flex justify-end">
+        <div
+          className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl border border-accent bg-accent-soft px-3.5 py-2.5"
+          data-role="user"
+        >
+          {item.text}
+        </div>
       </div>
     );
   }
   if (item.role === "error") {
     return (
-      <div className="msg">
-        <div className="bubble error">{item.text}</div>
+      <div className="flex">
+        <div className="max-w-full break-words rounded-2xl border border-danger bg-panel px-3.5 py-2.5 text-danger" data-role="error">
+          {item.text}
+        </div>
       </div>
     );
   }
   const fallback = item.failures?.[0];
+  const tools = item.tools ?? [];
   return (
-    <div className="msg">
-      <div className="bubble">
+    <div className="flex">
+      <div className="min-w-0 max-w-full break-words rounded-2xl border border-line bg-panel px-3.5 py-2.5" data-role="assistant">
         <Markdown text={item.text} />
-        <div className="meta">
-          {item.model && <span className="chip model">{shortModel(item.model)}</span>}
-          {(item.tools ?? []).map((tool) => (
-            <span className="chip" key={tool}>
-              {tool}
-            </span>
-          ))}
-          {fallback && (
-            <span className="chip warn" title={fallback.reason}>
-              {shortModel(fallback.model)} no disponible
-            </span>
-          )}
-        </div>
+        {(item.model || tools.length > 0 || fallback) && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {item.model && (
+              <span className={chipModel} data-testid="model-chip">
+                {shortModel(item.model)}
+              </span>
+            )}
+            {tools.map((tool) => (
+              <span className={chip} key={tool} data-testid="tool-chip">
+                {tool}
+              </span>
+            ))}
+            {fallback && (
+              <span className={chipWarn} title={fallback.reason} data-testid="fallback-chip">
+                {shortModel(fallback.model)} no disponible
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+const STEP_ICON: Record<Step["state"], string> = { running: "…", ok: "✓", failed: "✗" };
+const STEP_COLOR: Record<Step["state"], string> = { running: "text-muted", ok: "text-ok", failed: "text-danger" };
+
 function Activity({ live }: { live: Live }) {
   return (
-    <div className="msg">
-      <div className="activity" role="status">
-        <div className="phase">
-          <span className="pulse" aria-hidden="true" />
+    <div className="flex">
+      <div
+        className="grid min-w-56 gap-1.5 rounded-2xl border border-dashed border-accent bg-accent-soft px-3.5 py-2.5 text-sm"
+        role="status"
+        data-testid="activity"
+      >
+        <div className="flex items-center gap-2 font-semibold text-accent" data-testid="phase">
+          <span className="size-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" aria-hidden="true" />
           {PHASE_LABEL[live.phase]}
         </div>
         {live.steps.map((step, index) => (
-          <div className={`step ${step.state}`} key={index}>
-            <span className="step-icon" aria-hidden="true">
-              {step.state === "running" ? "…" : step.state === "ok" ? "✓" : "✗"}
+          <div className="flex flex-wrap items-center gap-2 text-muted" key={index} data-testid="step" data-state={step.state}>
+            <span className={`w-4 text-center font-bold ${STEP_COLOR[step.state]}`} aria-hidden="true">
+              {STEP_ICON[step.state]}
             </span>
             <span>{toolLabel(step.name)}</span>
-            {step.detail && <code>{step.detail}</code>}
+            {step.detail && <code className="rounded-md bg-bg px-1.5 font-mono text-xs">{step.detail}</code>}
           </div>
         ))}
         {live.fallbacks.map((fallback, index) => (
-          <div className="step warn" key={`f${index}`} title={fallback.reason}>
-            <span className="step-icon" aria-hidden="true">!</span>
+          <div className="flex items-center gap-2 text-muted" key={`f${index}`} title={fallback.reason} data-testid="fallback-step">
+            <span className="w-4 text-center font-bold text-warn" aria-hidden="true">!</span>
             <span>{shortModel(fallback.model)} no respondió, probando otro modelo</span>
           </div>
         ))}
         {live.notices.map((notice, index) => (
-          <div className="step" key={`n${index}`}>
-            <span className="step-icon" aria-hidden="true">i</span>
+          <div className="flex items-center gap-2 text-muted" key={`n${index}`}>
+            <span className="w-4 text-center font-bold" aria-hidden="true">i</span>
             <span>{notice}</span>
           </div>
         ))}

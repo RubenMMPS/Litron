@@ -25,44 +25,54 @@ export default function Memory({ loaderData }: Route.ComponentProps) {
   const selected = params.get("n");
 
   return (
-    <div className="page">
-      <section>
-        <h2>Notas</h2>
-        <div className="note-grid">
-          <ul className="note-list">
+    <div className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 content-start gap-7 overflow-y-auto px-4 pb-8 pt-5">
+      <section className="grid gap-3">
+        <h2 className="text-xl font-semibold">Notas</h2>
+        <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
+          <ul className="m-0 grid max-h-[50dvh] list-none content-start gap-0.5 overflow-y-auto p-0 max-md:max-h-[30dvh]">
             {notes.map((name) => (
               <li key={name}>
-                <Link className={name === selected ? "active" : ""} to={`/memoria?n=${encodeURIComponent(name)}`}>
+                <Link
+                  className={`block break-words rounded-lg px-2.5 py-1.5 text-fg no-underline hover:bg-accent-soft ${name === selected ? "bg-accent-soft" : ""}`}
+                  to={`/memoria?n=${encodeURIComponent(name)}`}
+                  data-testid="note-link"
+                >
                   {name}
                 </Link>
               </li>
             ))}
           </ul>
-          <div className="note-view">
+          <div className="min-w-0 rounded-2xl border border-line bg-panel px-4 py-3.5" data-testid="note-view">
             {note ? (
               <>
-                <h3>{note.name}</h3>
+                <h3 className="mb-2 font-semibold">{note.name}</h3>
                 <Markdown text={note.content} />
               </>
             ) : missing ? (
-              <p className="hint">Esa nota no existe.</p>
+              <p className="m-0 text-sm text-muted">Esa nota no existe.</p>
             ) : (
-              <p className="hint">Elige una nota para leerla. Son de solo lectura: Litron las modifica con tu permiso.</p>
+              <p className="m-0 text-sm text-muted">
+                Elige una nota para leerla. Son de solo lectura: Litron las modifica con tu permiso.
+              </p>
             )}
           </div>
         </div>
       </section>
-      <section>
-        <h2>Proyectos</h2>
-        <pre className="plain">{projects}</pre>
+      <section className="grid gap-3">
+        <h2 className="text-xl font-semibold">Proyectos</h2>
+        <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-2xl border border-line bg-panel px-4 py-3.5 font-mono text-sm">
+          {projects}
+        </pre>
       </section>
-      <section>
-        <h2>Herramientas</h2>
-        <ul className="tool-list">
+      <section className="grid gap-3">
+        <h2 className="text-xl font-semibold">Herramientas</h2>
+        <ul className="m-0 grid list-none gap-2 p-0">
           {tools.map((tool) => (
-            <li key={tool.name}>
-              <code>{tool.name}</code>
-              <span>{tool.description}</span>
+            <li className="grid gap-0.5 rounded-xl border border-line bg-panel px-3.5 py-2.5" key={tool.name}>
+              <code className="font-mono text-sm" data-testid="tool-name">
+                {tool.name}
+              </code>
+              <span className="text-sm text-muted">{tool.description}</span>
             </li>
           ))}
         </ul>
