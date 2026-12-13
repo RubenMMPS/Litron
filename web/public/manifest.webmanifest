@@ -1,0 +1,16 @@
+{
+  "name": "Litron",
+  "short_name": "Litron",
+  "description": "Tu asistente personal",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0e14",
+  "theme_color": "#0a0e14",
+  "icons": [
+    { "src": "/litron_pequeno.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/litron_grande.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/litron_maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
