@@ -27,6 +27,16 @@ SPECS = [
         {"name": NAME, "content": TEXT},
         ["name", "content"],
     ),
+    tool(
+        "replace_in_note",
+        "Cambia un fragmento exacto de una nota por otro texto, sin tocar el resto (requiere confirmación de Rubén). Lee antes la nota y copia el fragmento tal cual; con new vacío lo elimina.",
+        {
+            "name": NAME,
+            "old": {"type": "string", "description": "Fragmento exacto a sustituir, único en la nota"},
+            "new": {"type": "string", "description": "Texto nuevo"},
+        },
+        ["name", "old", "new"],
+    ),
 ]
 
 
@@ -56,6 +66,10 @@ def append_note(agent, args):
     return "añadido a: " + agent.vault.append(args["name"], args["content"])
 
 
+def replace_in_note(agent, args):
+    return agent.replace_in_note(args["name"], args["old"], args.get("new", ""))
+
+
 HANDLERS = {
     "list_notes": list_notes,
     "read_note": read_note,
@@ -63,4 +77,5 @@ HANDLERS = {
     "note_links": note_links,
     "write_note": write_note,
     "append_note": append_note,
+    "replace_in_note": replace_in_note,
 }
