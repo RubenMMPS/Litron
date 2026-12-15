@@ -404,3 +404,20 @@ El proyecto no usa rutas absolutas.
 ## Próximos pasos
 
 - HUD.
+
+## Acceso desde el móvil con Tailscale
+
+Litron sigue escuchando solo en `127.0.0.1`. Tailscale publica ese puerto con HTTPS únicamente dentro de tu red privada (tailnet).
+
+1. Instala Tailscale en el PC y en el móvil e inicia sesión con la misma cuenta.
+2. En el panel de administración (login.tailscale.com), en DNS, activa MagicDNS y HTTPS Certificates.
+3. Con Litron arrancado (`python -m litron.server`), en PowerShell:
+
+```
+tailscale serve --bg 8765
+tailscale serve status
+```
+
+4. Abre en el móvil la URL `https://<equipo>.<tailnet>.ts.net` que muestra `status`, introduce el token e instala la web desde el menú del navegador.
+
+Para dejar de publicarlo: `tailscale serve reset`. No uses `tailscale funnel`: expondría Litron a internet.
