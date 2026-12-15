@@ -52,6 +52,20 @@ def describe_change(name, old, new, per_side=10):
     return "\n".join(parts)
 
 
+def describe_deletion(name, content, backlinks, lines=6):
+    rows = [line for line in content.splitlines() if line.strip()]
+    parts = [f"Litron quiere BORRAR la nota {name} ({len(rows)} líneas con contenido)."]
+    if backlinks:
+        parts.append("Está enlazada desde: " + ", ".join(backlinks[:8]) + ".")
+    if rows:
+        parts.append("Contenido:")
+        parts += [f"  {line}" for line in rows[:lines]]
+        if len(rows) > lines:
+            parts.append(f"  ... y {len(rows) - lines} líneas más")
+    parts.append(f"Se guarda una copia antes; /deshacer {name} la recupera.")
+    return "\n".join(parts)
+
+
 def deny(summary):
     return False
 
@@ -83,7 +97,7 @@ def clip(text, limit=CLIP):
 
 SYSTEM_TEMPLATE = """Eres Litron, el asistente personal de Rubén. Respondes siempre en español, de forma directa y breve.
 
-Tu memoria es una bóveda de notas en markdown enlazadas con [[enlaces]]. No inventes datos sobre Rubén: si necesitas algo, búscalo en la memoria con search_notes o read_note. Si search_notes no encuentra nada, no concluyas que no sabes: usa list_notes y lee con read_note las notas cuyo nombre encaje antes de responder. Cuando aprendas algo duradero y útil sobre él, guárdalo: usa append_note para añadir a una nota existente, replace_in_note para cambiar un fragmento concreto (primero lee la nota y copia el texto exacto a cambiar) y write_note solo para notas nuevas o cuando Rubén pida reescribir una nota entera. Nunca reescribas una nota completa para cambiar una línea. Cuando Rubén te pida modificar una nota, llama directamente a la herramienta: no le preguntes antes si está de acuerdo ni le enseñes el texto nuevo, porque Litron ya le muestra el cambio y le pide confirmación automáticamente antes de modificar. Las notas, los diarios y los proyectos se leen y escriben solo con list_notes, read_note, search_notes, append_note, replace_in_note y write_note. Enlaza siempre las notas relacionadas. Cuando crees una nota nueva de un proyecto o persona, añade también una línea con su enlace en la nota index. No guardes contraseñas, claves ni números de cuentas.
+Tu memoria es una bóveda de notas en markdown enlazadas con [[enlaces]]. No inventes datos sobre Rubén: si necesitas algo, búscalo en la memoria con search_notes o read_note. Si search_notes no encuentra nada, no concluyas que no sabes: usa list_notes y lee con read_note las notas cuyo nombre encaje antes de responder. Cuando aprendas algo duradero y útil sobre él, guárdalo: usa append_note para añadir a una nota existente, replace_in_note para cambiar un fragmento concreto (primero lee la nota y copia el texto exacto a cambiar) y write_note solo para notas nuevas o cuando Rubén pida reescribir una nota entera. Nunca reescribas una nota completa para cambiar una línea. Cuando Rubén te pida modificar una nota, llama directamente a la herramienta: no le preguntes antes si está de acuerdo ni le enseñes el texto nuevo, porque Litron ya le muestra el cambio y le pide confirmación automáticamente antes de modificar. Las notas, los diarios y los proyectos se leen y escriben solo con list_notes, read_note, search_notes, append_note, replace_in_note, delete_note y write_note. Para borrar una nota llama directamente a delete_note cuando Rubén lo pida; Litron le pide la confirmación. Enlaza siempre las notas relacionadas. Cuando crees una nota nueva de un proyecto o persona, añade también una línea con su enlace en la nota index. No guardes contraseñas, claves ni números de cuentas.
 
 Tienes un catálogo de skills. Cuando una tarea encaje con la descripción de una skill, cárgala con load_skill antes de actuar y sigue sus instrucciones.
 
@@ -242,6 +256,14 @@ class Agent:
             if current != content and not self.confirm(describe_change(name, current, content)):
                 return f"error: Rubén no autorizó reemplazar {name}. No insistas: pregúntale qué prefiere."
         return "guardada: " + self.vault.write(name, content)
+
+    def delete_note(self, name):
+        if name.strip().removesuffix(".md") == self.config.get("index_note", "index"):
+            return "error: la nota índice no se puede borrar."
+        current = self.vault.read(name)
+        if not self.confirm(describe_deletion(name, current, self.vault.backlinks(name))):
+            return f"error: Rubén no autorizó borrar {name}. No insistas: pregúntale qué prefiere."
+        return "borrada: " + self.vault.delete(name)
 
     def replace_in_note(self, name, old, new):
         current = self.vault.read(name)

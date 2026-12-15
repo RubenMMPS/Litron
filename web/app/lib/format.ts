@@ -27,6 +27,7 @@ const TOOL_LABELS: Record<string, string> = {
   write_note: "Escribiendo nota",
   append_note: "Añadiendo a una nota",
   replace_in_note: "Editando una nota",
+  delete_note: "Borrando una nota",
   load_skill: "Cargando skill",
   project_list: "Consultando proyectos",
   project_create: "Creando proyecto",

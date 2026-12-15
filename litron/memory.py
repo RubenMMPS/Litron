@@ -80,6 +80,18 @@ class Vault:
         path.write_text(content, encoding="utf-8")
         return path.relative_to(self.root).as_posix()
 
+    def delete(self, name):
+        path = self._resolve(name)
+        if not path.is_file():
+            raise FileNotFoundError(f"la nota '{name}' no existe")
+        self.backup(path)
+        path.unlink()
+        parent = path.parent
+        while parent != self.root and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+        return path.relative_to(self.root).as_posix()
+
     def append(self, name, content):
         path = self._resolve(name)
         path.parent.mkdir(parents=True, exist_ok=True)

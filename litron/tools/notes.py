@@ -37,6 +37,12 @@ SPECS = [
         },
         ["name", "old", "new"],
     ),
+    tool(
+        "delete_note",
+        "Borra una nota de la memoria (requiere confirmación de Rubén y deja una copia recuperable). Úsala solo cuando Rubén pida borrar esa nota.",
+        {"name": NAME},
+        ["name"],
+    ),
 ]
 
 
@@ -70,6 +76,10 @@ def replace_in_note(agent, args):
     return agent.replace_in_note(args["name"], args["old"], args.get("new", ""))
 
 
+def delete_note(agent, args):
+    return agent.delete_note(args["name"])
+
+
 HANDLERS = {
     "list_notes": list_notes,
     "read_note": read_note,
@@ -78,4 +88,5 @@ HANDLERS = {
     "write_note": write_note,
     "append_note": append_note,
     "replace_in_note": replace_in_note,
+    "delete_note": delete_note,
 }
