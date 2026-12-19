@@ -1,6 +1,6 @@
 ---
 name: nota-diaria
-description: Úsala cuando Rubén quiera apuntar algo del día, hacer un registro diario, o pregunte qué hizo o qué quedó pendiente un día concreto.
+description: Úsala solo para apuntar algo en el diario o crear la nota de un día. No hace falta para leer o consultar días ya escritos, para eso usa list_notes y read_note.
 ---
 
 # Nota diaria
