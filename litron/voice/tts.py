@@ -46,6 +46,33 @@ class Speaker:
         self.voice = load_voice_class().load(model)
         self.synthesis = load_config_class()(length_scale=self.length_scale, speaker_id=self.speaker_id)
 
+    def wav(self, text):
+        self.load()
+        clean = speakable(text, self.limit)
+        if not clean:
+            return None
+        try:
+            import io
+            import wave
+
+            import numpy
+        except ImportError as error:
+            raise VoiceError(INSTALL_HINT) from error
+        parts, rate = [], None
+        for chunk in self.voice.synthesize(clean, self.synthesis):
+            parts.append(chunk.audio_float_array)
+            rate = chunk.sample_rate
+        if not parts:
+            return None
+        samples = (numpy.clip(numpy.concatenate(parts), -1.0, 1.0) * 32767).astype(numpy.int16)
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as file:
+            file.setnchannels(1)
+            file.setsampwidth(2)
+            file.setframerate(rate)
+            file.writeframes(samples.tobytes())
+        return buffer.getvalue()
+
     def say(self, text):
         self.load()
         try:

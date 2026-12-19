@@ -8,10 +8,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..voice import VoiceError
 from .hub import Hub
+from .voice import MAX_AUDIO_BYTES, VoiceService
 
 KEEPALIVE_SECONDS = 15
 DEFAULT_WEB_PATH = "web/build/client"
@@ -26,6 +29,10 @@ class ChatRequest(BaseModel):
 
 class ConfirmRequest(BaseModel):
     allow: bool
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
 
 
 class TitleRequest(BaseModel):
@@ -62,11 +69,12 @@ def mount_web(app, folder):
         raise HTTPException(404, "no encontrado")
 
 
-def create_app(config, base_dir, token=None, hub=None):
+def create_app(config, base_dir, token=None, hub=None, voice=None):
     hub = hub or Hub(config, base_dir)
     token = token or os.environ.get("LITRON_TOKEN") or ""
     settings = config.get("server") or {}
     sessions = hub.root.sessions
+    voice = voice or VoiceService(config.get("voice"), base_dir, hub.root.vault)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -209,6 +217,35 @@ def create_app(config, base_dir, token=None, hub=None):
             {"name": spec["function"]["name"], "description": spec["function"]["description"]}
             for spec in hub.root.tools
         ]
+
+    @router.get("/voice/status")
+    def voice_status():
+        return {"available": voice.available()}
+
+    @router.post("/voice/transcribe")
+    async def voice_transcribe(request: Request):
+        data = await request.body()
+        if not data:
+            raise HTTPException(400, "audio vacío")
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "audio demasiado largo")
+        try:
+            text = await run_in_threadpool(voice.transcribe, data)
+        except VoiceError as error:
+            raise HTTPException(503, str(error))
+        except Exception as error:
+            raise HTTPException(422, f"no pude procesar el audio: {error}")
+        return {"text": text}
+
+    @router.post("/voice/speak")
+    async def voice_speak(body: SpeakRequest):
+        try:
+            audio = await run_in_threadpool(voice.synthesize, body.text)
+        except VoiceError as error:
+            raise HTTPException(503, str(error))
+        if audio is None:
+            return Response(status_code=204)
+        return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     app.include_router(router)
     web = web_directory(config, base_dir)
