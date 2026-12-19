@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useRevalidator } from "react-router";
 import { ApiError, api, chatStream, type AgentEvent, type Failure, type HistoryTurn } from "../lib/api";
+import { playAudio, stopAudio, unlockAudio, useRecorder, voiceSupported } from "../lib/audio";
 import { shortModel, toolDetail, toolLabel } from "../lib/format";
 import { chip, chipModel, chipWarn } from "../lib/ui";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -39,12 +40,30 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
   const [live, setLive] = useState<Live | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; summary: string } | null>(null);
   const [draft, setDraft] = useState("");
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [speaking, setSpeaking] = useState<{ id: string; loading: boolean } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const running = live !== null;
+  const recorder = useRecorder((message) => push({ id: nextId(), role: "error", text: message }));
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    if (!voiceSupported()) return;
+    api
+      .voiceStatus()
+      .then((result) => setVoiceReady(result.available))
+      .catch(() => setVoiceReady(false));
+  }, []);
+
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      stopAudio();
+    },
+    [],
+  );
 
   useEffect(() => {
     const box = scrollRef.current;
@@ -66,7 +85,62 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
     setLive((current) => (current ? change(current) : current));
   }
 
-  async function send(text: string) {
+  async function speak(id: string, text: string) {
+    if (speaking?.id === id) {
+      stopAudio();
+      setSpeaking(null);
+      return;
+    }
+    stopAudio();
+    setSpeaking({ id, loading: true });
+    try {
+      const blob = await api.speak(text);
+      if (!blob) {
+        setSpeaking(null);
+        return;
+      }
+      const started = await playAudio(blob, () => setSpeaking((current) => (current?.id === id ? null : current)));
+      if (started) {
+        setSpeaking({ id, loading: false });
+      } else {
+        setSpeaking(null);
+        push({ id: nextId(), role: "error", text: "El navegador bloqueó el audio. Pulsa el altavoz de la respuesta para oírla." });
+      }
+    } catch (error) {
+      setSpeaking(null);
+      if (error instanceof ApiError && error.status === 401) navigate("/login");
+      else push({ id: nextId(), role: "error", text: error instanceof Error ? error.message : "No pude generar el audio" });
+    }
+  }
+
+  async function toggleRecording() {
+    if (recorder.state === "recording") {
+      const blob = await recorder.stop();
+      if (!blob) return;
+      setTranscribing(true);
+      try {
+        const text = (await api.transcribe(blob)).trim();
+        if (!text) {
+          push({ id: nextId(), role: "error", text: "No te he oído. Prueba a hablar más cerca del micrófono." });
+          return;
+        }
+        void send(text, true);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) navigate("/login");
+        else push({ id: nextId(), role: "error", text: error instanceof Error ? error.message : "No pude transcribir el audio" });
+      } finally {
+        setTranscribing(false);
+      }
+      return;
+    }
+    if (running || transcribing) return;
+    stopAudio();
+    setSpeaking(null);
+    unlockAudio();
+    await recorder.start();
+  }
+
+  async function send(text: string, voice = false) {
     const controller = new AbortController();
     abortRef.current = controller;
     let session = sessionId;
@@ -112,7 +186,11 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
           patchLive((l) => ({ ...l, phase: "thinking" }));
           break;
         case "message":
-          push({ id: nextId(), role: "assistant", text: event.text });
+          {
+            const id = nextId();
+            push({ id, role: "assistant", text: event.text });
+            if (voice) void speak(id, event.text);
+          }
           break;
         case "done":
           finished = true;
@@ -133,7 +211,7 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
     }
 
     try {
-      for await (const event of chatStream({ message: text, session }, controller.signal)) handle(event);
+      for await (const event of chatStream({ message: text, session, voice }, controller.signal)) handle(event);
       if (!finished) {
         push({
           id: nextId(),
@@ -191,10 +269,35 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
           </div>
         )}
         {items.map((item) => (
-          <Message key={item.id} item={item} />
+          <Message
+            key={item.id}
+            item={item}
+            canSpeak={voiceReady}
+            speaking={speaking?.id === item.id ? (speaking.loading ? "loading" : "playing") : null}
+            onSpeak={(text) => void speak(item.id, text)}
+          />
         ))}
         {live && <Activity live={live} />}
       </div>
+      {(recorder.state === "recording" || transcribing) && (
+        <div
+          className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 pt-2 text-sm"
+          role="status"
+          data-testid="voice-status"
+        >
+          <span className={`size-2.5 rounded-full bg-danger ${recorder.state === "recording" ? "animate-pulse motion-reduce:animate-none" : "opacity-40"}`} aria-hidden="true" />
+          <span className="flex-1 text-muted">
+            {transcribing
+              ? "Transcribiendo…"
+              : `Grabando ${Math.floor(recorder.seconds / 60)}:${String(recorder.seconds % 60).padStart(2, "0")} · toca el micrófono para enviar`}
+          </span>
+          {recorder.state === "recording" && (
+            <button type="button" className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-muted hover:text-fg" onClick={recorder.cancel}>
+              Cancelar
+            </button>
+          )}
+        </div>
+      )}
       <form
         className="mx-auto flex w-full max-w-3xl items-end gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
         onSubmit={(event) => {
@@ -218,6 +321,31 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
             }
           }}
         />
+        {voiceReady && (
+          <button
+            type="button"
+            aria-label={recorder.state === "recording" ? "Detener y enviar" : "Hablar"}
+            aria-pressed={recorder.state === "recording"}
+            disabled={(running && recorder.state !== "recording") || transcribing}
+            onClick={() => void toggleRecording()}
+            className={`inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border transition disabled:cursor-not-allowed disabled:opacity-45 ${
+              recorder.state === "recording"
+                ? "border-danger bg-danger text-white"
+                : "border-line bg-panel-2 text-fg hover:border-accent"
+            }`}
+          >
+            {recorder.state === "recording" ? (
+              <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="12" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            )}
+          </button>
+        )}
         <button className="inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-accent bg-accent text-xl font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45" type="submit" disabled={running || !draft.trim()} aria-label="Enviar">
           ↑
         </button>
@@ -227,7 +355,14 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
   );
 }
 
-function Message({ item }: { item: Item }) {
+type MessageProps = {
+  item: Item;
+  canSpeak: boolean;
+  speaking: "loading" | "playing" | null;
+  onSpeak: (text: string) => void;
+};
+
+function Message({ item, canSpeak, speaking, onSpeak }: MessageProps) {
   if (item.role === "user") {
     return (
       <div className="flex justify-end">
@@ -255,8 +390,21 @@ function Message({ item }: { item: Item }) {
     <div className="flex">
       <div className="min-w-0 max-w-full break-words rounded-2xl border border-line bg-panel px-3.5 py-2.5" data-role="assistant">
         <Markdown text={item.text} />
-        {(item.model || tools.length > 0 || fallback) && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+        {(item.model || tools.length > 0 || fallback || canSpeak) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {canSpeak && (
+              <button
+                type="button"
+                className={`${chip} inline-flex cursor-pointer items-center gap-1 hover:border-accent hover:text-fg`}
+                aria-label={speaking ? "Parar audio" : "Escuchar respuesta"}
+                data-testid="speak-button"
+                data-state={speaking ?? "idle"}
+                onClick={() => onSpeak(item.text)}
+              >
+                {speaking === "loading" ? "…" : speaking === "playing" ? "■" : "▶"}
+                <span>{speaking === "playing" ? "Parar" : "Escuchar"}</span>
+              </button>
+            )}
             {item.model && (
               <span className={chipModel} data-testid="model-chip">
                 {shortModel(item.model)}

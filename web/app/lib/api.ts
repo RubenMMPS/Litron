@@ -84,6 +84,18 @@ async function request<T>(path: string, init: RequestInit = {}, json = false): P
   return response.json() as Promise<T>;
 }
 
+async function binary(path: string, init: RequestInit): Promise<Response> {
+  if (!getToken()) throw new ApiError(401, "Sin token");
+  let response: Response;
+  try {
+    response = await fetch(BASE + path, { ...init, headers: { ...headers(), ...(init.headers ?? {}) } });
+  } catch {
+    throw new ApiError(0, "No se puede conectar con Litron");
+  }
+  if (!response.ok) await fail(response);
+  return response;
+}
+
 export const api = {
   status: () => request<Status>("/status"),
   sessions: () => request<Session[]>("/sessions"),
@@ -96,12 +108,29 @@ export const api = {
   note: (name: string) => request<{ name: string; content: string }>(`/notes/${name.split("/").map(encodeURIComponent).join("/")}`),
   projects: () => request<{ summary: string }>("/projects"),
   tools: () => request<ToolInfo[]>("/tools"),
+  voiceStatus: () => request<{ available: boolean }>("/voice/status"),
+  transcribe: async (audio: Blob): Promise<string> => {
+    const response = await binary("/voice/transcribe", {
+      method: "POST",
+      body: audio,
+      headers: { "Content-Type": audio.type || "application/octet-stream" },
+    });
+    return ((await response.json()) as { text: string }).text;
+  },
+  speak: async (text: string): Promise<Blob | null> => {
+    const response = await binary("/voice/speak", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+      headers: { "Content-Type": "application/json" },
+    });
+    return response.status === 204 ? null : response.blob();
+  },
   confirm: (id: string, allow: boolean) =>
     request<{ ok: true }>(`/confirm/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ allow }) }, true),
 };
 
 export async function* chatStream(
-  body: { message: string; session: string | null },
+  body: { message: string; session: string | null; voice?: boolean },
   signal: AbortSignal,
 ): AsyncGenerator<AgentEvent> {
   let response: Response;
