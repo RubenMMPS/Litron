@@ -34,3 +34,9 @@ def speakable(text, limit=700):
             continue
         lines.append(line if line.endswith(SENTENCE_END) else line.rstrip(":;,") + ".")
     return truncate(" ".join(lines), limit)
+
+
+def apply_replacements(text, replacements):
+    for wrong, right in (replacements or {}).items():
+        text = re.sub(rf"\b{re.escape(wrong)}\b", right, text, flags=re.IGNORECASE)
+    return text

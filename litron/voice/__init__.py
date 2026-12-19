@@ -13,6 +13,7 @@ DEFAULTS = {
     "beam_size": 5,
     "tts_length_scale": 1.0,
     "tts_speaker_id": None,
+    "replacements": {"Litrón": "Litron"},
     "vocabulary": ["Litron", "array", "framework", "TypeScript", "Vue", "Nuxt", "API", "GitHub", "commit"],
 }
 
@@ -22,7 +23,7 @@ class Voice:
         settings = {**DEFAULTS, **(settings or {})}
         self.terms = terms or (lambda: [])
         self.listener = Listener(
-            settings["stt_model"], settings["language"], settings["beam_size"], settings["vocabulary"]
+            settings["stt_model"], settings["language"], settings["beam_size"], settings["vocabulary"], settings["replacements"]
         )
         self.speaker = Speaker(
             settings["tts_voice"],

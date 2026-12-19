@@ -1,6 +1,7 @@
 import os
 
 from .base import INSTALL_HINT, VoiceError
+from .text import apply_replacements
 
 SAMPLE_RATE = 16000
 MIN_SECONDS = 0.4
@@ -42,11 +43,12 @@ def unique_terms(*groups):
 
 
 class Listener:
-    def __init__(self, model="small", language="es", beam_size=5, vocabulary=None):
+    def __init__(self, model="small", language="es", beam_size=5, vocabulary=None, replacements=None):
         self.model_name = model
         self.language = language
         self.beam_size = beam_size
         self.vocabulary = list(vocabulary or [])
+        self.replacements = dict(replacements or {})
         self.model = None
 
     def load(self):
@@ -73,7 +75,8 @@ class Listener:
             initial_prompt=PROMPT + ", ".join(terms) + "." if terms else None,
             hotwords=" ".join(terms) or None,
         )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+        text = " ".join(segment.text.strip() for segment in segments).strip()
+        return apply_replacements(text, self.replacements)
 
     def listen(self, wait, extra_terms=()):
         audio = record(wait)
