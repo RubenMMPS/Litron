@@ -421,3 +421,15 @@ tailscale serve status
 4. Abre en el móvil la URL `https://<equipo>.<tailnet>.ts.net` que muestra `status`, introduce el token e instala la web desde el menú del navegador.
 
 Para dejar de publicarlo: `tailscale serve reset`. No uses `tailscale funnel`: expondría Litron a internet.
+
+## Voz en el navegador
+
+El botón del micrófono junto al cuadro de texto graba con el micrófono del dispositivo, el servidor transcribe con Whisper (el mismo modelo `stt_model` de `voice` en `config.yaml`) y Litron responde con texto y en voz alta con Piper. Cada respuesta tiene además un botón "Escuchar".
+
+- Necesita HTTPS (por eso Tailscale) y los paquetes de voz instalados en el servidor: `pip install -r requirements-voice.txt`. Si no están, el botón no aparece.
+- La voz de Piper debe estar descargada en `voices/`, igual que para la voz del terminal.
+- Toca el micrófono para empezar y otra vez para enviar. "Cancelar" descarta la grabación. El máximo son 60 segundos.
+- Lo dicho por voz se envía en modo voz: respuestas cortas y sin markdown. Lo escrito sigue funcionando como siempre.
+- La primera transcripción tarda más porque se carga el modelo.
+- Si la transcripción falla con `open() got an unexpected keyword argument 'metadata_errors'`, tienes PyAV 19 o superior, que ya no es compatible con faster-whisper. Ejecuta `pip install "av<19"` y reinicia el servidor.
+- API: `GET /voice/status`, `POST /voice/transcribe` (audio en el cuerpo, devuelve `{"text": ...}`) y `POST /voice/speak` (`{"text": ...}`, devuelve audio WAV). Todas requieren el token.
