@@ -1,11 +1,12 @@
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/memory";
 import { Markdown } from "../components/Markdown";
+import { Notifications } from "../components/Notifications";
 import { ApiError, api } from "../lib/api";
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const name = new URL(request.url).searchParams.get("n");
-  const [notes, projects, tools] = await Promise.all([api.notes(), api.projects(), api.tools()]);
+  const [notes, projects, tools, reminders] = await Promise.all([api.notes(), api.projects(), api.tools(), api.reminders()]);
   let note: { name: string; content: string } | null = null;
   let missing = false;
   if (name) {
@@ -16,16 +17,17 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
       else throw error;
     }
   }
-  return { notes, projects: projects.summary, tools, note, missing };
+  return { notes, projects: projects.summary, tools, reminders, note, missing };
 }
 
 export default function Memory({ loaderData }: Route.ComponentProps) {
-  const { notes, projects, tools, note, missing } = loaderData;
+  const { notes, projects, tools, reminders, note, missing } = loaderData;
   const [params] = useSearchParams();
   const selected = params.get("n");
 
   return (
     <div className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 content-start gap-7 overflow-y-auto px-4 pb-8 pt-5">
+      <Notifications reminders={reminders} />
       <section className="grid gap-3">
         <h2 className="text-xl font-semibold">Notas</h2>
         <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">

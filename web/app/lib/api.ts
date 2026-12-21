@@ -12,6 +12,7 @@ export type HistoryTurn = {
 };
 export type SessionDetail = Session & { summarized: boolean; history: HistoryTurn[] };
 export type SearchHit = { id: string; title: string; snippet: string };
+export type Reminder = { when: string; text: string };
 export type ToolInfo = { name: string; description: string };
 export type Failure = { model: string; reason: string };
 
@@ -108,6 +109,13 @@ export const api = {
   note: (name: string) => request<{ name: string; content: string }>(`/notes/${name.split("/").map(encodeURIComponent).join("/")}`),
   projects: () => request<{ summary: string }>("/projects"),
   tools: () => request<ToolInfo[]>("/tools"),
+  reminders: () => request<Reminder[]>("/reminders"),
+  pushKey: () => request<{ key: string }>("/push/key"),
+  pushSubscribe: (subscription: PushSubscriptionJSON) =>
+    request<{ ok: true }>("/push/subscribe", { method: "POST", body: JSON.stringify(subscription) }, true),
+  pushUnsubscribe: (endpoint: string) =>
+    request<{ ok: true }>("/push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint }) }, true),
+  pushTest: () => request<{ sent: number }>("/push/test", { method: "POST" }),
   voiceStatus: () => request<{ available: boolean }>("/voice/status"),
   transcribe: async (audio: Blob): Promise<string> => {
     const response = await binary("/voice/transcribe", {
