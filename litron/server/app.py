@@ -12,7 +12,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..push import DEFAULT_CONTACT, PushService
 from ..voice import VoiceError
+from . import scheduler
 from .hub import Hub
 from .voice import MAX_AUDIO_BYTES, VoiceService
 
@@ -33,6 +35,15 @@ class ConfirmRequest(BaseModel):
 
 class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
+
+
+class SubscriptionRequest(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=2000)
+    keys: dict[str, str]
+
+
+class EndpointRequest(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=2000)
 
 
 class TitleRequest(BaseModel):
@@ -69,16 +80,25 @@ def mount_web(app, folder):
         raise HTTPException(404, "no encontrado")
 
 
-def create_app(config, base_dir, token=None, hub=None, voice=None):
+def create_app(config, base_dir, token=None, hub=None, voice=None, push=None):
     hub = hub or Hub(config, base_dir)
     token = token or os.environ.get("LITRON_TOKEN") or ""
     settings = config.get("server") or {}
     sessions = hub.root.sessions
     voice = voice or VoiceService(config.get("voice"), base_dir, hub.root.vault)
+    push = push or PushService(
+        Path(base_dir) / settings.get("push_path", "push"), settings.get("push_contact", DEFAULT_CONTACT)
+    )
+    reminders = hub.root.resources.reminders
 
     @asynccontextmanager
     async def lifespan(app):
+        task = None
+        if push.available():
+            task = asyncio.create_task(scheduler.run(reminders, push, settings.get("reminder_check_seconds", 30)))
         yield
+        if task:
+            task.cancel()
         hub.close()
 
     app = FastAPI(title="Litron", lifespan=lifespan)
@@ -246,6 +266,43 @@ def create_app(config, base_dir, token=None, hub=None, voice=None):
         if audio is None:
             return Response(status_code=204)
         return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+    def require_push():
+        if not push.available():
+            raise HTTPException(503, "Faltan las librerías de notificaciones. Instálalas con: pip install -r requirements-server.txt")
+
+    @router.get("/push/key")
+    def push_key():
+        require_push()
+        return {"key": push.public_key()}
+
+    @router.post("/push/subscribe")
+    def push_subscribe(body: SubscriptionRequest):
+        require_push()
+        try:
+            push.subscribe(body.model_dump())
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        return {"ok": True}
+
+    @router.post("/push/unsubscribe")
+    def push_unsubscribe(body: EndpointRequest):
+        push.unsubscribe(body.endpoint)
+        return {"ok": True}
+
+    @router.post("/push/test")
+    async def push_test():
+        require_push()
+        if push.count() == 0:
+            raise HTTPException(409, "No hay ningún dispositivo con notificaciones activadas")
+        sent = await run_in_threadpool(push.send, "Litron", "Las notificaciones funcionan.")
+        return {"sent": sent}
+
+    @router.get("/reminders")
+    def list_reminders():
+        return [
+            {"when": entry["when"].strftime("%Y-%m-%d %H:%M"), "text": entry["text"]} for entry in reminders.pending()
+        ]
 
     app.include_router(router)
     web = web_directory(config, base_dir)
