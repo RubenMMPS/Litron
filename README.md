@@ -433,3 +433,16 @@ El botón del micrófono junto al cuadro de texto graba con el micrófono del di
 - La primera transcripción tarda más porque se carga el modelo.
 - Si la transcripción falla con `open() got an unexpected keyword argument 'metadata_errors'`, tienes PyAV 19 o superior, que ya no es compatible con faster-whisper. Ejecuta `pip install "av<19"` y reinicia el servidor.
 - API: `GET /voice/status`, `POST /voice/transcribe` (audio en el cuerpo, devuelve `{"text": ...}`) y `POST /voice/speak` (`{"text": ...}`, devuelve audio WAV). Todas requieren el token.
+
+## Recordatorios y notificaciones
+
+Litron puede programar recordatorios y avisarte con una notificación en el móvil, sin servicios de pago (notificaciones web estándar con claves VAPID propias).
+
+- Pídeselo por texto o voz: "recuérdame mañana a las 9 llamar a Marco" o "avísame en 20 minutos". Tiene tres herramientas: `set_reminder`, `list_reminders` y `cancel_reminder`, y siempre te confirma la hora exacta que ha programado.
+- Los recordatorios se guardan en la nota `recordatorios` del vault, una línea por recordatorio (`- [ ] 2026-12-20 09:00 — texto`). Puedes editarla a mano; al avisarte se marca con `[x]`.
+- El servidor revisa cada 30 segundos (`server.reminder_check_seconds`) y envía la notificación. Solo avisa mientras el servidor esté arrancado: si estaba apagado, los vencidos se avisan al volver a arrancarlo.
+- Instala las dependencias del servidor (`pip install -r requirements-server.txt`, incluye `pywebpush`), reconstruye la web y arranca el servidor.
+- En la web, "Memoria y herramientas" → Recordatorios → "Activar notificaciones" en cada dispositivo. Hay un botón de prueba. En iPhone solo funcionan con la web instalada en la pantalla de inicio (iOS 16.4 o superior).
+- Las claves y las suscripciones se guardan en `push/` (ignorada por git). Si la borras, vuelve a pulsar "Activar notificaciones".
+- Opcional en `config.yaml`, dentro de `server`: `push_contact` (por defecto `mailto:litron@example.com`; pon un correo tuyo) y `reminder_check_seconds`.
+- API: `GET /reminders`, `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test`.
