@@ -16,6 +16,7 @@ class Resources:
         self.skills = Skills(base_dir / config["skills_path"])
         self.projects = Projects(self.vault, config.get("index_note", "index"))
         self.reminders = Reminders(self.vault)
+        self.active_model = None
         self.mcp = McpManager(config.get("mcp_servers"))
         self.tools = TOOLS + self.mcp.specs
         self.sessions = Sessions(base_dir / config.get("sessions_path", "sessions"))

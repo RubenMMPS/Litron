@@ -124,8 +124,10 @@ def create_app(config, base_dir, token=None, hub=None, voice=None, push=None):
 
     @router.get("/status")
     def status():
+        names = [entry["name"] for entry in config["models"]]
         return {
-            "models": [entry["name"] for entry in config["models"]],
+            "models": names,
+            "active": hub.root.resources.active_model or names[0],
             "mcp": hub.root.mcp.status,
             "busy": hub.busy(),
         }

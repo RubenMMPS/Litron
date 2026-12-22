@@ -326,6 +326,7 @@ class Agent:
                 continue
             if track:
                 self.last_model = entry["name"]
+                self.resources.active_model = entry["name"]
             return message
         raise last_error
 

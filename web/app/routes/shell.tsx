@@ -57,7 +57,6 @@ export default function Shell({ loaderData }: Route.ComponentProps) {
   }
 
   const desktop = useMedia("(min-width: 768px)");
-  const primary = shortModel(status.models[0]);
   const mcp = Object.values(status.mcp);
   const dot = offline ? "bg-danger" : status.busy ? "animate-pulse bg-warn motion-reduce:animate-none" : "bg-ok";
 
@@ -83,7 +82,7 @@ export default function Shell({ loaderData }: Route.ComponentProps) {
             <span className={`size-2.5 rounded-full ${dot}`} aria-hidden="true" />
             <span className="hidden sm:inline">{offline ? "Sin conexión" : status.busy ? "Ocupado" : "Listo"}</span>
             <span className={`${chipModel} max-w-32 sm:max-w-none`} title={status.models.join(" → ")} data-testid="model-chip">
-              {primary}
+              {shortModel(status.active)}
             </span>
             {mcp.length > 0 && <span className={`${chip} hidden sm:inline-block`}>{mcp.length} MCP</span>}
           </div>

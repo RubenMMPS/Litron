@@ -1,7 +1,12 @@
 const BASE: string = import.meta.env.VITE_API_URL ?? "";
 const TOKEN_KEY = "litron.token";
 
-export type Status = { models: string[]; mcp: Record<string, string>; busy: boolean };
+export type Status = {
+  models: string[];
+  active: string;
+  mcp: Record<string, string>;
+  busy: boolean;
+};
 export type Session = { id: string; title: string; turns: number; updated: string };
 export type HistoryTurn = {
   time: string | null;
