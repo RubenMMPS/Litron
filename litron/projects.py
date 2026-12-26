@@ -245,6 +245,21 @@ class Projects:
         self.vault.write(note, join_note(fields, body))
         return f"{note} adaptado conservando todo su contenido; estado en-curso y prioridad media por defecto"
 
+    def overview(self):
+        rows = []
+        for note in self.names():
+            fields, body = split_note(self.vault.read(note))
+            if fields is None or fields.get("estado") != "en-curso":
+                continue
+            next_step = next(
+                (m.group(1) for m in map(STEP_OPEN.match, section_lines(body, STEPS)) if m),
+                None,
+            )
+            rows.append({"name": note.split("/", 1)[1], "priority": fields.get("prioridad", ""), "next": next_step})
+        order = {priority: position for position, priority in enumerate(PRIORITIES)}
+        rows.sort(key=lambda row: order.get(row["priority"], len(order)))
+        return rows
+
     def summary(self):
         rows = []
         for note in self.names():
