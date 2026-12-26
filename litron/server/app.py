@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 import json
 import os
 import secrets
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from ..push import DEFAULT_CONTACT, PushService
 from ..voice import VoiceError
 from . import scheduler
+from ..briefing import build as build_briefing
 from .hub import Hub
 from .voice import MAX_AUDIO_BYTES, VoiceService
 
@@ -91,11 +93,24 @@ def create_app(config, base_dir, token=None, hub=None, voice=None, push=None):
     )
     reminders = hub.root.resources.reminders
 
+    def briefing_now(now=None):
+        return build_briefing(hub.root.vault, hub.root.projects, reminders, now)
+
+    briefing_schedule = None
+    if settings.get("briefing_time"):
+        briefing_schedule = {
+            "build": briefing_now,
+            "state_file": Path(base_dir) / settings.get("push_path", "push") / "briefing_last.txt",
+            "at": datetime.strptime(settings["briefing_time"], "%H:%M").time(),
+        }
+
     @asynccontextmanager
     async def lifespan(app):
         task = None
         if push.available():
-            task = asyncio.create_task(scheduler.run(reminders, push, settings.get("reminder_check_seconds", 30)))
+            task = asyncio.create_task(
+                scheduler.run(reminders, push, settings.get("reminder_check_seconds", 30), briefing_schedule)
+            )
         yield
         if task:
             task.cancel()
@@ -299,6 +314,10 @@ def create_app(config, base_dir, token=None, hub=None, voice=None, push=None):
             raise HTTPException(409, "No hay ningún dispositivo con notificaciones activadas")
         sent = await run_in_threadpool(push.send, "Litron", "Las notificaciones funcionan.")
         return {"sent": sent}
+
+    @router.get("/briefing")
+    def briefing():
+        return briefing_now()
 
     @router.get("/reminders")
     def list_reminders():
