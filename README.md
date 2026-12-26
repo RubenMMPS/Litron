@@ -446,3 +446,12 @@ Litron puede programar recordatorios y avisarte con una notificación en el móv
 - Las claves y las suscripciones se guardan en `push/` (ignorada por git). Si la borras, vuelve a pulsar "Activar notificaciones".
 - Opcional en `config.yaml`, dentro de `server`: `push_contact` (por defecto `mailto:litron@example.com`; pon un correo tuyo) y `reminder_check_seconds`.
 - API: `GET /reminders`, `GET /push/key`, `POST /push/subscribe`, `POST /push/unsubscribe`, `POST /push/test`.
+
+## Resumen del día
+
+Litron junta en un parte lo que tienes hoy, sin usar el modelo (es instantáneo): recordatorios de hoy y vencidos, próximos recordatorios (7 días), los pendientes del diario de hoy y de ayer (sección `## Pendiente` de `diario/AAAA-MM-DD`) y los proyectos en curso con su siguiente paso.
+
+- En la web aparece como tarjeta "Tu día" en la pantalla de nueva conversación, con un botón para escucharlo. Si no hay nada que mostrar, no aparece.
+- Por chat o voz: "¿qué tengo hoy?" o "dame mi resumen del día" hace que Litron use la herramienta `daily_briefing` y te lo cuente.
+- Opcional, aviso cada mañana: en `config.yaml`, dentro de `server`, añade `briefing_time: "08:30"`. A esa hora (y hasta 4 horas después, una sola vez al día) llega una notificación con el recuento, por ejemplo "2 recordatorios · 3 pendientes · 2 proyectos en curso". Al tocarla se abre Litron con la tarjeta. Requiere las notificaciones activadas y el servidor arrancado.
+- API: `GET /briefing`.
