@@ -5,6 +5,7 @@ import { playAudio, stopAudio, unlockAudio, useRecorder, voiceSupported } from "
 import { shortModel, toolDetail, toolLabel } from "../lib/format";
 import { chip, chipModel, chipWarn } from "../lib/ui";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Briefing } from "./Briefing";
 import { Mark } from "./Mark";
 import { Markdown } from "./Markdown";
 
@@ -266,6 +267,11 @@ export function Chat({ sessionId, history }: { sessionId: string | null; history
             <Mark />
             <h1 className="text-2xl font-semibold text-fg">¿En qué te ayudo?</h1>
             <p className="m-0 max-w-[34ch]">Pregúntame por tus proyectos, tus notas o cualquier duda de programación.</p>
+            <Briefing
+              canSpeak={voiceReady}
+              speaking={speaking?.id === "briefing" ? (speaking.loading ? "loading" : "playing") : null}
+              onSpeak={(text) => void speak("briefing", text)}
+            />
           </div>
         )}
         {items.map((item) => (

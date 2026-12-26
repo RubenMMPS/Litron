@@ -17,6 +17,13 @@ export type HistoryTurn = {
 };
 export type SessionDetail = Session & { summarized: boolean; history: HistoryTurn[] };
 export type SearchHit = { id: string; title: string; snippet: string };
+export type Briefing = {
+  greeting: string;
+  date: string;
+  summary: string;
+  spoken: string;
+  sections: { title: string; items: string[] }[];
+};
 export type Reminder = { when: string; text: string };
 export type ToolInfo = { name: string; description: string };
 export type Failure = { model: string; reason: string };
@@ -114,6 +121,7 @@ export const api = {
   note: (name: string) => request<{ name: string; content: string }>(`/notes/${name.split("/").map(encodeURIComponent).join("/")}`),
   projects: () => request<{ summary: string }>("/projects"),
   tools: () => request<ToolInfo[]>("/tools"),
+  briefing: () => request<Briefing>("/briefing"),
   reminders: () => request<Reminder[]>("/reminders"),
   pushKey: () => request<{ key: string }>("/push/key"),
   pushSubscribe: (subscription: PushSubscriptionJSON) =>
